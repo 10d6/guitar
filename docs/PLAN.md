@@ -9,8 +9,8 @@ preview to play.
 |---|---|---|
 | **1. Identity, tables, references** (done) | Scaffold, `synth.json`. `tools/tables.py` writes both guitars' strings, bodies and radiation as C++ tables, and what the research model plays as numbers | The tables regenerate identically; CI passes |
 | **2. The guitar in C++** (done) | Six strings, bridge, body and radiation in `src/model/`, without synthkit. A pluck with no delay. SIMD | It matches the research model within limits set there; energy never grows; speed is measured natively and in the browser |
-| **3. First playable guitar** (this one) | Nylon and Steel, E2 to B5, played as a guitar or as a keyboard. Letting go damps a note; the pedal lets it ring. Velocity, pluck place, brightness | It plays in the preview; every note stops, in both modes. *Listening* |
-| **4. Touch and evenness** | One smooth curve from soft to hard, level across the neck, small differences between plucks, output level | No audible step along a string or between strings at any velocity; the loudest playing stays below −3 dBFS. *Listening* |
+| **3. First playable guitar** (done) | Nylon and Steel, E2 to B5, played as a guitar or as a keyboard. Letting go damps a note; the pedal lets it ring. Velocity, pluck place, brightness | It plays in the preview; every note stops, in both modes. *Listening* |
+| **4. Touch and evenness** (this one) | Strings ring on by default. One smooth curve from soft to hard, level across the neck, small differences between plucks | Neighbouring notes within 1.5 dB at any velocity with Evenness up; hard strums stay out of the limiter. *Listening* |
 | **5. Fingering** | Which string and fret a key gets: hand position, string choice by keyswitch, a string per MIDI channel | Common chord shapes land on playable strings; no string is stolen while another could take the note. *Listening* |
 | **6. Strumming** | Chords spread across the strings, down and up, with speed and accent; the kit's arpeggiator for picking patterns | A strummed chord progression sounds strummed from a plain keyboard. *Listening* |
 | **7. The left hand** | Hammer-ons, pull-offs, slides, bends, vibrato | Every slur up to 5 frets lands; ±2 semitones of bend stays in tune; no clicks. *Listening* |
@@ -32,7 +32,9 @@ goes back to instrument-research.
   - **Guitar** keeps a guitar's limits. Six strings, one note on each; a new note takes another note's string only if no
     other string can play it. So E2 and F2 can't sound together.
   - **Keyboard** has none of them. Every key gets a string of its own, so any notes sound together, however low or close.
-- **A key let go stops its string.** The pedal lets strings ring.
+- **A key let go leaves its string ringing** until it dies away or its next note, as on a guitar (the owner, after PR 3). Lift and Stop are
+  choices. As a Keyboard, a key let go stops its note, or sixteen strings would pile up; the pedal lets them ring.
+- **Keyboard mode keeps the notes below E2** (the owner, after PR 3). Those above B5 are kept too, until someone minds.
 - **The nylon is approved as it is** in the research's demo (31 December 2026).
 - **The tables are public; recordings are not included.** No licence chosen yet.
 
@@ -204,6 +206,28 @@ Measured on 31 December 2026 with throwaway scripts on the Python model at
 - **Speed in the browser,** the whole page: 23 × real time for a six-string phrase, 12.5 for sixteen notes across the keyboard.
 - Random playing, 960 passages in both modes, on both guitars: no note left sounding.
 
+## Learned in PR 4
+
+- **Ring, Lift and Stop are three things a hand does.** The release time of PR 3 was none of them: a guitarist's finger coming off stops a fretted
+  note and leaves an open one. With Ring, chords run into each other when they change strings: if that muddies playing, Lift is the cure. PR 5
+  could also stop strings the new position leaves.
+- **Letting strings ring needs a way to stop them:** the soft pedal rests the hand on them, and all notes off does too.
+- **Neighbouring keys differed by up to 12 dB** at the same touch. Real guitars do this too (3 to 4 dB from note to note in the recordings, standard
+  deviation), but it's the other way from what a keyboard player expects. At 100 % Evenness no step is above 0.9 dB; it starts at 75 %. It took a table for each
+  strength, as hard steel notes lean on the pick and the stretching.
+- **Evenness changes only the level.** Pulling further would also bring up the stretching, which goes with the square. So a note's gain now leaves its tone
+  alone, to −90 dB; that is also what a crossfade in a multi needs.
+- **Soft to hard is about 12 dB** now, from 22. The recorded players went from soft to hard in 7 to 11. Dynamics at 200 % widens it again, downwards.
+- **Tilting the pluck changes its loudness** (±2 dB for 8°), as the bridge hears the up-and-down part. Variation now leaves that out.
+  Its sizes are judgement, smaller than the players' spread: 12 % in place, 1 dB, 1.5 dB in tone, 8°, at 100 %.
+- **The sound cut out at high Variation** (the owner, playing PR 4). At 200 % about 1 pluck in 75 was tilted level with the top or past it, and making up for the
+  tilt's loudness then divided by nothing, or turned the level negative, which sent the stretching the wrong way: +612 dB, and silence until Stop all sound. The tilt now
+  stays between 15° and 70°, a level can't be negative, and a guitar that runs away anyway stops itself and plays the next note.
+  The tests had only tried Variation at 100 %: **test each control at both ends, over thousands of notes.**
+- **The stretching feeds the bridge and takes nothing back,** so it isn't covered by the energy balance. It runs away above 50 mm of pull; a hard pluck is 3.
+- **The −3 dBFS target wasn't met and was dropped.** The hardest strum peaks near −2, and six strings at the same instant at full velocity near 0, where the limiter takes up to 0.5 dB.
+  Lower would leave ordinary playing too quiet. Sixteen hard low keys, or a hard steel chord with Brightness at +12, go 4 to 5 dB into it.
+
 ## Risks
 
 | Risk | Where | If it goes wrong |
@@ -219,3 +243,4 @@ Measured on 31 December 2026 with throwaway scripts on the Python model at
 |---|---|---|---|
 | Research, rounds 1 to 4 | Steel: "sounding a lot closer now", the rest can wait for the synth | See the research guide, §5.1 | |
 | Research, the nylon after its refit | "Nylon sounds good" | | This plan goes ahead with both |
+| PR 3 | Release is unclear: "on a guitar it would normally sustain unless the next note is on that string". Soft keys "a little bit too quiet". Keep the lower notes | 22 dB from the softest key to the hardest; the recorded players used 7 to 11 | PR 4: strings ring on; about 12 dB |

@@ -16,6 +16,11 @@ to achieve, and what is already known. Update it in every PR.
 - `src/Synth.cpp` connects it to the kit. The kit's voices are silent: each tells the guitar when its note starts, at what pitch
   and with what settings, and when its key (and any pedal) is up. The sound is made in `processGlobal`, so per-note matrix routes
   work only for what is read as a note starts (Position, Brightness).
+- `src/model/Even.h` is generated: run `build/guitar_even > /tmp/Even.h && cp /tmp/Even.h src/model/Even.h` after anything that
+  changes how loud single notes are (tables, touch, radiation). `tests/hands_test.cpp` fails if it no longer fits.
+- `Pluck::gain` changes only the level; `Pluck::pull` also changes the tone, as more swing stretches the string more.
+- By default strings ring on after a key is let go, as the owner asked. Scenarios and stress runs that check an ending set
+  `hand.keyup` to 2 (Stop) in Guitar mode.
 - `tests/hands_test.cpp`: a chord a guitar can play must be the same, sample for sample, in both ways to play.
 - Scenarios name presets by file (`"steel"`), not by name. After adding a preset, run `cmake -S . -B build` again.
 - `Guitar<float>` plays; `Guitar<double>` is only for holding it to the research.
@@ -87,7 +92,7 @@ cmake -S . -B build -G Ninja && cmake --build build
 ctest --test-dir build -R '^guitar_' -E '_check$' --output-on-failure   # the model's own tests
 ./build/guitar_render tests/chord.json --out x.wav
 ./build/guitar_render --params
-python3 synthkit/tools/stress.py build/guitar_render 300   # random playing: every note must stop (API.md §10; effects' mix at 0)
+python3 synthkit/tools/stress.py build/guitar_render 300 hand.keyup=2   # random playing: every note must stop (API.md §10; effects' mix at 0)
 
 # browser page (API.md §11)
 cmake -S . -B build-web -G Ninja -DCMAKE_TOOLCHAIN_FILE=synthkit/cmake/wasm32-wasi.cmake && cmake --build build-web

@@ -22,11 +22,15 @@ room are still to come: see [the plan](docs/PLAN.md).
 note's string only if no free string can play it. *Keyboard* has none of them: up to 16 notes together, as close or as low as
 you like, from E1 to C7. A chord a guitar can play sounds the same in both.
 
-**Letting go** of a key stops its string (*Release* says how quickly). The sustain pedal lets strings ring. *Ring* is how freely
-the strings you aren't playing join in.
+**Key Up** is what happens when you let go of a key. *Ring*, the default, is a guitar's way: the string sounds until it dies
+away or its next note. *Lift* takes the finger off, so a fretted note stops and an open string rings on. *Stop* stops the note,
+in the *Stop Time* you set. As a Keyboard, keys always stop. The sustain pedal lets everything ring; the soft pedal (CC 67)
+rests the hand on the strings and stops all but the keys you hold. *Ring* is how freely the strings you aren't playing join in.
 
-**Position** is where the string is plucked: thin and bright near the bridge, round over the sound hole. Velocity plucks harder,
-which is louder and brighter.
+**Position** is where the string is plucked: thin and bright near the bridge, round over the sound hole.
+
+**Dynamics** is how much louder and brighter a harder key is. **Evenness** brings notes the body favours and notes it
+doesn't to the same loudness; at 0 they are as on the measured guitars. **Variation** makes each pluck a little different.
 
 ## Building
 

@@ -30,7 +30,7 @@ struct Key : Voice {
 };
 
 struct AcousticGuitar : Synth {
-  Param kind, playAs, place, bright, velocity, release, ring, halfPedal;
+  Param kind, playAs, place, bright, dynamics, even, vary, keyUp, release, ring, halfPedal;
   guitar::Hands hands;
   static constexpr int kKeys = 64;
   Key* keys[kKeys] = {};
@@ -43,8 +43,11 @@ struct AcousticGuitar : Synth {
     playAs = b.add("play.as").name("Play As").choices({"Guitar", "Keyboard"}).group("Guitar");
     place = b.add("pluck.place").name("Position").range(2, 30).log().def(12).unit("cm").modulatable().group("Pluck");
     bright = b.add("pluck.bright").name("Brightness").range(-12, 12).def(0).unit("dB").modulatable().group("Pluck").cc(74);
-    velocity = b.add("pluck.velocity").name("Velocity").range(0, 100).def(100).unit("%").group("Pluck");
-    release = b.add("hand.release").name("Release").range(0.02, 1).log().def(0.1).unit("s").group("Hands").cc(72);
+    dynamics = b.add("touch.dynamics").name("Dynamics").range(0, 200).def(100).unit("%").modulatable().group("Touch");
+    even = b.add("touch.even").name("Evenness").range(0, 100).def(75).unit("%").group("Touch");
+    vary = b.add("touch.vary").name("Variation").range(0, 200).def(60).unit("%").group("Touch");
+    keyUp = b.add("hand.keyup").name("Key Up").choices({"Ring", "Lift", "Stop"}).group("Hands");
+    release = b.add("hand.release").name("Stop Time").range(0.02, 1).log().def(0.1).unit("s").group("Hands").cc(72);
     ring = b.add("hand.ring").name("Ring").range(0, 100).def(100).unit("%").group("Hands");
   }
 
@@ -80,11 +83,10 @@ void Key::render(VoiceContext& ctx, Buffer&) {
   up = ctx.released();
   if (!waiting) return;
   pitch = 69 + 12 * std::log2(ctx.pitchHz() / 440);
-  const double depth = static_cast<double>(ctx.get(synth.velocity)) / 100;
-  const auto& spec = guitar::kGuitars[ctx.choice(synth.kind)];
-  pluck = guitar::touch(spec, 0.5 + (static_cast<double>(ctx.velocity()) - 0.5) * depth);
+  const int kind = ctx.choice(synth.kind);
+  pluck = guitar::touch(guitar::kGuitars[kind], static_cast<double>(ctx.velocity()), static_cast<double>(ctx.get(synth.dynamics)) / 100);
   pluck.place = static_cast<double>(ctx.get(synth.place)) / 100;
-  pluck.touchDb += static_cast<double>(ctx.get(synth.bright));
+  guitar::brighten(pluck, kind, static_cast<double>(ctx.get(synth.bright)));
 }
 
 bool Key::active() const { return waiting || synth.hands.sounds(place, id); }
@@ -93,6 +95,10 @@ void AcousticGuitar::processGlobal(GlobalContext& ctx, Buffer& io) {
   guitar::Hands::Settings s;
   s.guitar = ctx.choice(kind);
   s.keyboard = ctx.choice(playAs) == 1;
+  s.keyUp = static_cast<guitar::KeyUp>(ctx.choice(keyUp));
+  s.even = static_cast<double>(ctx.get(even)) / 100;
+  s.vary = static_cast<double>(ctx.get(vary)) / 100;
+  s.rest = ctx.cc(67) >= 0.5f;                            // the soft pedal
   s.release = static_cast<double>(ctx.get(release));
   s.ring = static_cast<double>(ctx.get(ring)) / 100;
   const double down = static_cast<double>(ctx.cc(64));   // read as the kit reads it (API.md §4)
@@ -101,6 +107,7 @@ void AcousticGuitar::processGlobal(GlobalContext& ctx, Buffer& io) {
 
   for (const auto& e : ctx.events()) {
     if (e.isCC(120)) hands.stop();
+    if (e.isCC(123)) hands.hush();
     if (!e.isNoteOn()) continue;
     Key* first = nullptr;                                 // the voice this note-on started; none if the kit took it for a doubled press
     for (int i = 0; i < keyCount; ++i) {

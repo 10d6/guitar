@@ -28,7 +28,8 @@ struct Pluck {
   double halfWidth = 0.0015;  // m, contact with the finger or pick: wider is duller
   double touchDb = 0;         // everything above kTouchHighHz, against everything below kTouchLowHz
   double angle = kPluckAngle; // degrees from the top's plane
-  double gain = 1;            // louder or softer without the change of tone a further pull brings
+  double hardness = 0.5;      // 0 soft to 1 hard: which of Even.h's corrections fits it. No part of the physics
+  double gain = 1;            // louder or softer with exactly the same tone: a further pull brings more stretching
   bool balance = true;        // the string's own level and shelf, and the open strings'
 };
 
@@ -78,6 +79,7 @@ class Guitar {
   double lengthwise(Slot& s, bool standing = false);
   void rest(Slot& s);
   void clear(double bridge);
+  void silence();
   static int slopesOf(const Slot& s);
 
   const GuitarSpec* spec_ = &kGuitars[0];

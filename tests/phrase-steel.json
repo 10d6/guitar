@@ -1,5 +1,8 @@
 {
   "patch": "steel",
+  "params": {
+    "hand.keyup": 2
+  },
   "length": 14,
   "events": [
     {
