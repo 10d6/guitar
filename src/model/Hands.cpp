@@ -19,6 +19,7 @@ int fretFor(const GuitarSpec& g, int string, double pitch) { return static_cast<
 constexpr double kSoftPull = 0.0008, kMediumPull = 0.0016, kHardPull = 0.003;   // m, the research's
 constexpr double kBrightLoudness[2][2] = {{0.2, 0.32}, {0.27, 0.45}};   // dB louder per dB of Brightness: nylon, steel; down, up
 constexpr double kRadian = 0.017453292519943295;
+constexpr double kFlattest = 15, kSteepest = 70;             // degrees: a pluck along the top itself would hardly be heard
 constexpr double kVaryPlace = 0.12, kVaryLevel = 1, kVaryTone = 1.5, kVaryAngle = 8;     // standard deviations with Variation at 1: share, dB, dB, degrees
 
 // A number near 0, standard deviation 1, never past 2.5: the same for the same pluck.
@@ -151,7 +152,7 @@ int Hands::play(std::uint32_t id, double pitch, const Pluck& p) {
   if (now_.vary > 0) {
     q.gain *= std::pow(10.0, now_.vary * kVaryLevel * chance(order_, 1) / 20);
     q.touchDb += now_.vary * kVaryTone * chance(order_, 2);
-    q.angle += now_.vary * kVaryAngle * chance(order_, 3);
+    q.angle = std::clamp(q.angle + now_.vary * kVaryAngle * chance(order_, 3), kFlattest, kSteepest);
     q.gain *= std::sin(p.angle * kRadian) / std::sin(q.angle * kRadian);      // the bridge hears the up-and-down part: how it dies away changes, not how loud it is
   }
   g.pluck(place, q);

@@ -203,6 +203,37 @@ int main() {
     check(*hi - *lo > 1 && *hi - *lo < 6, "Variation: twelve plucks spread over this many dB", *hi - *lo);
     check(std::equal(levels[0], levels[0] + 12, levels[1]), "    and a second time the same");
   }
+  for (int g = 0; g < 2; ++g) {  // Variation all the way up: no pluck in thousands is out of the ordinary
+    Player p(g, false);
+    p.s.vary = 2;
+    p.run(0.001);
+    std::vector<double> peaks;
+    for (int i = 0; i < 4000; ++i) {
+      p.sound.clear();
+      p.on(40 + (i * 7) % 44, 0.7);
+      p.run(0.008);
+      double most = 0;
+      for (float v : p.sound) most = std::max(most, std::isfinite(v) ? std::abs(static_cast<double>(v)) : 1e30);
+      peaks.push_back(db(most));
+    }
+    std::sort(peaks.begin(), peaks.end());
+    check(peaks.back() < 40 && peaks.front() > 0, "4000 plucks at full Variation: the loudest, dB", peaks.back());
+    std::printf("      the quietest %.1f, the middle one %.1f\n", peaks.front(), peaks[2000]);
+  }
+  for (double gain : {-1.0, 1e9}) {  // whatever goes wrong, the next note plays
+    Player p(1, false), fresh(1, false);
+    Pluck q = touch(kGuitars[1], 1);
+    q.gain = gain;
+    if (gain > 1) q.pull = 1;
+    p.hands->play(1000, 45, q);
+    p.run(1);
+    p.sound.clear();
+    p.on(64);
+    fresh.on(64);
+    p.run(0.5);
+    fresh.run(0.5);
+    check(std::abs(p.level(0, 0.5) - fresh.level(0, 0.5)) < 3, "after an impossible pluck the next note is as loud as ever: dB apart", p.level(0, 0.5) - fresh.level(0, 0.5));
+  }
   if (failures) std::printf("%d FAILED\n", failures); else std::printf("OK\n");
   return failures != 0;
 }

@@ -7,6 +7,7 @@ namespace guitar {
 namespace {
 
 constexpr double kPi = 3.14159265358979323846;
+constexpr double kRunaway = 1e6;   // m/s^2 at the bridge
 constexpr int kLags = kLengthwiseModes, kPad = 16;
 
 // A resonance at hz losing amplitude at sigma (1/s), as the step's a and b: the trapezoidal rule with its pole put
@@ -230,7 +231,7 @@ void Guitar<R>::shape(const Slot& s, const Pluck& p, double* g, double& force) c
     const double k = n + 1, hz = k * s.pitchHz * std::sqrt(1 + s.stiffness * k * k), high = std::clamp(std::log(hz / kTouchLowHz) / range, 0.0, 1.0);
     g[n] = std::sin(k * kPi * (1 - beta)) * std::exp(-(k * wide) * (k * wide) + touch * high * std::log(10.0) / 20);
   }
-  force = p.gain * p.pull * s.tension / (beta * (1 - beta)) * std::pow(10.0, level / 20);
+  force = std::max(p.gain, 0.0) * p.pull * s.tension / (beta * (1 - beta)) * std::pow(10.0, level / 20);
 }
 
 // Pulling a string aside slowly and letting go leaves everything where it stood while pulled: so add that standing shape
@@ -387,7 +388,12 @@ void Guitar<R>::clear(double bridge) {
     for (int k = 0; k < kLags; ++k)
       if (std::abs(s.u[k]) < static_cast<R>(1e-20) && std::abs(s.uv[k]) < static_cast<R>(1e-20)) s.u[k] = s.uv[k] = 0;
   }
-  if (!silent) return;
+  if (silent) silence();
+}
+
+// Everything still, at once.
+template <class R>
+void Guitar<R>::silence() {
   asleep_ = true;
   for (int i = 0; i < places_; ++i) {
     Slot& s = slots_[i];
@@ -419,6 +425,13 @@ double Guitar<R>::step() {
   for (int k = 0; k < bodyModes_; ++k) { const double g = gUp_[k] * f0 + gAcross_[k] * f1; b0 += up_[k] * g; b1 += across_[k] * g; }
   const double m0 = inv_[0][0] * b0 + inv_[0][1] * b1, m1 = inv_[1][0] * b0 + inv_[1][1] * b1;
   const double a0 = 2 * (m0 - v_[0]) / h_, a1 = 2 * (m1 - v_[1]) / h_;
+  // The stretching feeds the bridge but takes nothing back, so a swing no player could make (some fifteen times a hard pluck) would
+  // grow without end. Ordinary playing stays under a tenth of this. Better one gap than silence from then on.
+  if (!(std::abs(a0) < kRunaway && std::abs(a1) < kRunaway)) {
+    silence();
+    radiation_.reset();
+    return 0;
+  }
   f0 -= load_ * m0;
   f1 -= load_ * m1;
   for (int p = 0; p < 2; ++p) { const double m = p ? m1 : m0; w_[p] += h_ * m; v_[p] = 2 * m - v_[p]; }

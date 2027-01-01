@@ -79,6 +79,7 @@ class Guitar {
   double lengthwise(Slot& s, bool standing = false);
   void rest(Slot& s);
   void clear(double bridge);
+  void silence();
   static int slopesOf(const Slot& s);
 
   const GuitarSpec* spec_ = &kGuitars[0];

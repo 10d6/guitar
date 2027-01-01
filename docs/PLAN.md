@@ -220,6 +220,11 @@ Measured on 31 December 2026 with throwaway scripts on the Python model at
 - **Soft to hard is about 12 dB** now, from 22. The recorded players went from soft to hard in 7 to 11. Dynamics at 200 % widens it again, downwards.
 - **Tilting the pluck changes its loudness** (±2 dB for 8°), as the bridge hears the up-and-down part. Variation now leaves that out.
   Its sizes are judgement, smaller than the players' spread: 12 % in place, 1 dB, 1.5 dB in tone, 8°, at 100 %.
+- **The sound cut out at high Variation** (the owner, playing PR 4). At 200 % about 1 pluck in 75 was tilted level with the top or past it, and making up for the
+  tilt's loudness then divided by nothing, or turned the level negative, which sent the stretching the wrong way: +612 dB, and silence until Stop all sound. The tilt now
+  stays between 15° and 70°, a level can't be negative, and a guitar that runs away anyway stops itself and plays the next note.
+  The tests had only tried Variation at 100 %: **test each control at both ends, over thousands of notes.**
+- **The stretching feeds the bridge and takes nothing back,** so it isn't covered by the energy balance. It runs away above 50 mm of pull; a hard pluck is 3.
 - **The −3 dBFS target wasn't met and was dropped.** The hardest strum peaks near −2, and six strings at the same instant at full velocity near 0, where the limiter takes up to 0.5 dB.
   Lower would leave ordinary playing too quiet. Sixteen hard low keys, or a hard steel chord with Brightness at +12, go 4 to 5 dB into it.
 
