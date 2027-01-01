@@ -12,7 +12,12 @@ to achieve, and what is already known. Update it in every PR.
 
 - `src/model/` is the guitar: plain C++20, no synthkit, no allocation while
   playing. `Guitar.h` has the strings, bridge and body; `Radiation.h` what a microphone hears of them; `Simd.h` four
-  numbers at a time. Nothing in `src/Synth.cpp` uses it yet: it is still the template's (PR 3).
+  numbers at a time; `Hands.h` which string a note gets, how hard it is plucked and what stops it.
+- `src/Synth.cpp` connects it to the kit. The kit's voices are silent: each tells the guitar when its note starts, at what pitch
+  and with what settings, and when its key (and any pedal) is up. The sound is made in `processGlobal`, so per-note matrix routes
+  work only for what is read as a note starts (Position, Brightness).
+- `tests/hands_test.cpp`: a chord a guitar can play must be the same, sample for sample, in both ways to play.
+- Scenarios name presets by file (`"steel"`), not by name. After adding a preset, run `cmake -S . -B build` again.
 - `Guitar<float>` plays; `Guitar<double>` is only for holding it to the research.
 - `tests/model_test.cpp` does that. Where a later PR improves on the research, change the limit or the reference on
   purpose and say so, rather than loosening it.

@@ -28,6 +28,7 @@ struct Pluck {
   double halfWidth = 0.0015;  // m, contact with the finger or pick: wider is duller
   double touchDb = 0;         // everything above kTouchHighHz, against everything below kTouchLowHz
   double angle = kPluckAngle; // degrees from the top's plane
+  double gain = 1;            // louder or softer without the change of tone a further pull brings
   bool balance = true;        // the string's own level and shelf, and the open strings'
 };
 
@@ -36,9 +37,9 @@ inline constexpr double kRestBelow = 1e-7, kRestTrim = 1e-5;   // see setRest
 template <class R>
 class Guitar {
  public:
-  static constexpr int kStrings = 6, kMaxStrings = 16, kMaxModes = 192;
+  static constexpr int kStrings = 6, kMaxStrings = 22, kMaxModes = 192;
 
-  Guitar();
+  Guitar();                             // silent until prepare()
   ~Guitar();
 
   void prepare(double sampleRate);      // allocates
@@ -51,7 +52,7 @@ class Guitar {
   void remove(int place);                    // takes a further string off the bridge
   void damp(int place, double perSecond);    // extra loss while something rests on the string; 0: none
   void pluck(int place, const Pluck& p);     // at once: the string (at rest until now) is let go
-  bool has(int place) const { return slots_[place].modes > 0; }
+  bool has(int place) const;
   double motion(int place) const;            // how much the string moves: m/s, roughly
 
   void render(float* out, int frames);       // ADDS the sound

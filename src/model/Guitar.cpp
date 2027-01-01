@@ -41,7 +41,7 @@ struct alignas(16) Guitar<R>::Slot {
   double c(int n) const { return mass * ((n & 1) ? 1 : -1) / (n * kPi); }   // the mass mode n (from 1) shares with the bridge
 };
 
-template <class R> Guitar<R>::Guitar() : slots_(new Slot[kMaxStrings]) { prepare(48000); }
+template <class R> Guitar<R>::Guitar() : slots_(new Slot[kMaxStrings]) {}
 template <class R> Guitar<R>::~Guitar() = default;
 
 template <class R>
@@ -138,6 +138,9 @@ void Guitar<R>::fret(int place, int string, int fret, double pitch) {
 }
 
 template <class R>
+bool Guitar<R>::has(int place) const { return slots_[place].modes > 0; }
+
+template <class R>
 void Guitar<R>::remove(int place) {
   Slot& s = slots_[place];
   pull_ -= s.slope;
@@ -227,7 +230,7 @@ void Guitar<R>::shape(const Slot& s, const Pluck& p, double* g, double& force) c
     const double k = n + 1, hz = k * s.pitchHz * std::sqrt(1 + s.stiffness * k * k), high = std::clamp(std::log(hz / kTouchLowHz) / range, 0.0, 1.0);
     g[n] = std::sin(k * kPi * (1 - beta)) * std::exp(-(k * wide) * (k * wide) + touch * high * std::log(10.0) / 20);
   }
-  force = p.pull * s.tension / (beta * (1 - beta)) * std::pow(10.0, level / 20);
+  force = p.gain * p.pull * s.tension / (beta * (1 - beta)) * std::pow(10.0, level / 20);
 }
 
 // Pulling a string aside slowly and letting go leaves everything where it stood while pulled: so add that standing shape

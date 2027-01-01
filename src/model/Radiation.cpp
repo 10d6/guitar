@@ -4,6 +4,9 @@
 #include <cmath>
 #include <complex>
 #include <iterator>
+#ifndef __wasm__
+#include <mutex>
+#endif
 #include <vector>
 
 namespace guitar {
@@ -51,7 +54,17 @@ void Radiation::prepare(double sampleRate) {
     a1_[i] = static_cast<float>(-2 * r * std::cos(w));
     a2_[i] = static_cast<float>(r * r);
   }
-  for (std::size_t i = 0; i < std::size(kGuitars); ++i) design(kGuitars[i], curves_[i]);
+  // Every part of a multi asks for the same curves, and they take a few milliseconds: keep the last ones made.
+#ifndef __wasm__   // the browser has one thread, and no mutex
+  static std::mutex lock;
+  const std::lock_guard<std::mutex> hold(lock);
+#endif
+  static double madeFor = 0;
+  static Curve made[std::size(kGuitars)];
+  if (madeFor != rate_)
+    for (std::size_t i = 0; i < std::size(kGuitars); ++i) design(kGuitars[i], made[i]);
+  madeFor = rate_;
+  std::copy(std::begin(made), std::end(made), curves_);
   setSpec(kGuitars[0]);
 }
 

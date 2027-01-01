@@ -1,0 +1,10 @@
+{
+  "synthkit": 1,
+  "synth": "acoustic-guitar",
+  "patchVersion": 1,
+  "name": "Near the Bridge",
+  "params": {
+    "guitar": 1,
+    "pluck.place": 4.5
+  }
+}

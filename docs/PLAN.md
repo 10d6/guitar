@@ -8,8 +8,8 @@ preview to play.
 | PR | What | Done when |
 |---|---|---|
 | **1. Identity, tables, references** (done) | Scaffold, `synth.json`. `tools/tables.py` writes both guitars' strings, bodies and radiation as C++ tables, and what the research model plays as numbers | The tables regenerate identically; CI passes |
-| **2. The guitar in C++** (this one) | Six strings, bridge, body and radiation in `src/model/`, without synthkit. A pluck with no delay. SIMD | It matches the research model within limits set there; energy never grows; speed is measured natively and in the browser |
-| **3. First playable guitar** | Nylon and Steel, E2 to B5, played as a guitar or as a keyboard. Letting go damps a note; the pedal lets it ring. Velocity, pluck place, brightness | It plays in the preview; every note stops, in both modes. *Listening* |
+| **2. The guitar in C++** (done) | Six strings, bridge, body and radiation in `src/model/`, without synthkit. A pluck with no delay. SIMD | It matches the research model within limits set there; energy never grows; speed is measured natively and in the browser |
+| **3. First playable guitar** (this one) | Nylon and Steel, E2 to B5, played as a guitar or as a keyboard. Letting go damps a note; the pedal lets it ring. Velocity, pluck place, brightness | It plays in the preview; every note stops, in both modes. *Listening* |
 | **4. Touch and evenness** | One smooth curve from soft to hard, level across the neck, small differences between plucks, output level | No audible step along a string or between strings at any velocity; the loudest playing stays below −3 dBFS. *Listening* |
 | **5. Fingering** | Which string and fret a key gets: hand position, string choice by keyswitch, a string per MIDI channel | Common chord shapes land on playable strings; no string is stolen while another could take the note. *Listening* |
 | **6. Strumming** | Chords spread across the strings, down and up, with speed and accent; the kit's arpeggiator for picking patterns | A strummed chord progression sounds strummed from a plain keyboard. *Listening* |
@@ -187,6 +187,22 @@ Measured on 31 December 2026 with throwaway scripts on the Python model at
 - **Dying notes did get slow,** as on the flute: undriven modes shrank to numbers that take processors many times as long. Modes are cleared below
   10⁻¹⁵ N, and a silent guitar sleeps and costs nothing. Undamped, it takes 38 s (nylon) or more to get there.
 - **Left alone in the plan:** the research's frequency-domain check wasn't brought over, as matching the time-stepped model to −135 dB covers it.
+
+## Learned in PR 3
+
+- **Both ways to play agree exactly** where they should: eight open chords come out the same, sample for sample, as a guitar and as a keyboard.
+- **Keyboard mode plays E1 to C7,** not any key. Below E2 it is the low E string, slacker; above B5, higher frets than a guitar has. All 69 keys
+  sound; how good the added ones are is for the ear. It needed 16 spare strings, not 10, as the high strings can't reach a low cluster.
+- **Pull equally hard, not equally far.** With the research's fixed pull, plucking 4 cm from the bridge peaked 7 dB (nylon) and 10 dB (steel) higher than
+  at 12 cm. Now the force stays the same wherever the string is plucked, and that chord peaks 2 dB lower. At 12 cm nothing changes.
+- **A hand has to land gently.** Damping that began in one sample clicked at −44 dBFS above 8 kHz, worst on a low nylon string. Spread over
+  about 10 ms it is at −70.
+- **Level.** A phrase is at −21.7 LUFS on nylon and −21.1 on steel, which is 4 dB up on the nylon at the same pull. A hard E chord peaks near −3 dBFS; ten hard notes
+  in Keyboard mode can touch the limiter by about 1 dB. That is quieter than the horn (−11.5): guitars are all peak. For PRs 4 and 9.
+- **Brightness isn't balanced for loudness yet:** +12 dB makes a hard steel chord peak 12 dB higher. For PR 4.
+- **The pitch wheel acts only as a note starts.** Bending a sounding string is PR 7.
+- **Speed in the browser,** the whole page: 23 × real time for a six-string phrase, 12.5 for sixteen notes across the keyboard.
+- Random playing, 960 passages in both modes, on both guitars: no note left sounding.
 
 ## Risks
 

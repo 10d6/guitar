@@ -18,7 +18,7 @@ permissions:
 
 env:
   SYNTH: guitar               # the name given to synthkit_add_synth
-  SCENARIO: tests/chord.json      # rendered in the browser and natively, and compared
+  SCENARIO: tests/phrase.json     # rendered in the browser and natively, and compared
 
 jobs:
   native:

@@ -1,12 +1,63 @@
 {
-  "theme": { "accent": "#2457d6" },
+  "theme": {
+    "accent": "#a65a2a"
+  },
   "sections": [
-    { "title": "Oscillator", "controls": [ { "param": "osc.wave" } ] },
-    { "title": "Filter", "controls": [ { "param": "filter.cutoff", "size": "large" }, { "param": "filter.reso" } ] },
-    { "kit": "env1", "title": "Amp envelope" },
-    { "kit": "lfo1" },
-    { "kit": "modMatrix", "wide": true },
-    { "kit": "voices" }
+    {
+      "title": "Guitar",
+      "controls": [
+        {
+          "param": "guitar",
+          "info": "Nylon: a classical guitar. Steel: a flat-top. Changing it stops what is sounding."
+        },
+        {
+          "param": "play.as",
+          "info": "Guitar: six strings with one note on each, E2 to B5. A new note takes another note's string only if no free string can play it. Keyboard: any notes sound together, up to 16, from E1 to C7. A chord a guitar can play sounds the same in both."
+        }
+      ]
+    },
+    {
+      "title": "Pluck",
+      "controls": [
+        {
+          "param": "pluck.place",
+          "size": "large",
+          "info": "How far from the bridge the string is plucked. Close to it (3 to 6 cm) is thin and bright, about 12 is ordinary, over the sound hole and beyond (18 and up) round and soft. It is set as each note starts."
+        },
+        {
+          "param": "pluck.bright",
+          "info": "Everything above about 1 kHz in the pluck, louder or softer: nail against flesh."
+        },
+        {
+          "param": "pluck.velocity",
+          "info": "How much a harder key plucks harder, louder and brighter. At 0 every note is medium."
+        }
+      ]
+    },
+    {
+      "title": "Hands",
+      "controls": [
+        {
+          "param": "hand.release",
+          "info": "How long a note takes to fade when you let go of its key. The sustain pedal lets strings ring instead."
+        },
+        {
+          "param": "hand.ring",
+          "info": "How freely the strings you aren't playing ring along while you hold others. At 0 the hand rests on them."
+        }
+      ]
+    },
+    {
+      "kit": "voices"
+    },
+    {
+      "kit": "lfo1",
+      "title": "LFO"
+    },
+    {
+      "kit": "modMatrix",
+      "wide": true
+    }
   ],
   "keyboard": true
 }
