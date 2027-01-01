@@ -1,0 +1,175 @@
+# The plan
+
+A playable acoustic guitar, nylon and steel, from the offline model in
+10d6/instrument-research (`docs/plucked_strings/guitar_model.md` there, commit
+`ab69f12`), built the way 10d6/horn and 10d6/flute were. Each PR from 3 on has a
+preview to play.
+
+| PR | What | Done when |
+|---|---|---|
+| **1. Identity, tables, references** (this one) | Scaffold, `synth.json`. `tools/tables.py` writes both guitars' strings, bodies and radiation as C++ tables, and what the research model plays as numbers | The tables regenerate identically; CI passes |
+| **2. The guitar in C++** | Six strings, bridge, body and radiation in `src/model/`, without synthkit. A pluck with no delay. SIMD | It matches the research model within limits set there; energy never grows; speed is measured natively and in the browser |
+| **3. First playable guitar** | Nylon and Steel, E2 to B5, played as a guitar or as a keyboard. Letting go damps a note; the pedal lets it ring. Velocity, pluck place, brightness | It plays in the preview; every note stops, in both modes. *Listening* |
+| **4. Touch and evenness** | One smooth curve from soft to hard, level across the neck, small differences between plucks, output level | No audible step along a string or between strings at any velocity; the loudest playing stays below −3 dBFS. *Listening* |
+| **5. Fingering** | Which string and fret a key gets: hand position, string choice by keyswitch, a string per MIDI channel | Common chord shapes land on playable strings; no string is stolen while another could take the note. *Listening* |
+| **6. Strumming** | Chords spread across the strings, down and up, with speed and accent; the kit's arpeggiator for picking patterns | A strummed chord progression sounds strummed from a plain keyboard. *Listening* |
+| **7. The left hand** | Hammer-ons, pull-offs, slides, bends, vibrato | Every slur up to 5 frets lands; ±2 semitones of bend stays in tune; no clicks. *Listening* |
+| **8. Muting, harmonics, noises** | Palm mute, dead notes, natural harmonics; pick and nail noise, squeaks, perhaps buzz | Each is playable, and at zero changes nothing. *Listening* |
+| **9. Mics, room, level** | A pair of modelled mics, synthkit's reverb and EQ | As loud as the horn on a default line; the default place keeps the approved tone. *Listening* |
+| **10. Blind tests** | Against the Meta and Iowa guitars, and the fixes that follow | Harder to tell apart in the second round than the first. *Blind tests* |
+| **11. Page, presets, multis** | Layout, presets, keyswitches, `links`, a few multis | Presets pass `--check`; every control does something and none breaks a note. *Listening* |
+| **12. Performance and v0.1.0** | Worst case in the browser, Ableton Live 11, licences, last look at permanent names | Tagged release |
+
+PRs 1 to 4 must go in order. After that, 5 to 9 can be reordered by what playing
+turns up; 6 needs 5. Gaps found in synthkit become small PRs there. What is learned
+goes back to instrument-research.
+
+## Decided
+
+- **Name** Acoustic Guitar, id `acoustic-guitar`, plugin code `Guit`. Permanent once released.
+- **One synth, with a Guitar choice** (Nylon, Steel): it is one model with two sets of numbers.
+- **Two ways to play,** a choice called Play As:
+  - **Guitar** keeps a guitar's limits. Six strings, one note on each; a new note takes another note's string only if no
+    other string can play it. So E2 and F2 can't sound together.
+  - **Keyboard** has none of them. Every key gets a string of its own, so any notes sound together, however low or close.
+- **A key let go stops its string.** The pedal lets strings ring.
+- **The nylon is approved as it is** in the research's demo (31 December 2026).
+- **The tables are public; recordings are not included.** No licence chosen yet.
+
+## Each PR in more detail
+
+### 1. Identity, tables, references
+- Commit the untouched scaffold to `main` first, so PRs have a base. Turn on Pages.
+- Use only the presets `steel_meta` (body `meta_fit`) and `nylon_mis` (body `iowa_fit`).
+- Store physical constants, not filter coefficients, so that one table serves 44.1, 48 and 96 kHz.
+- **Export the body modes' angles.** They come from NumPy's random generator, which C++ can't repeat.
+- References: pitch, level, partials and decay for notes on every string at three strengths; a few notes sample by
+  sample (one alone, one beside a ringing string, one with the stretching off); the recorded guitars' numbers as targets.
+- This repo is public and instrument-research is private, so CI checks only the committed tables. No recordings here.
+- Credit Woodhouse et al. 2012 and Carcagno et al. 2018 (CC BY 4.0) in the README from the start.
+
+### 2. The guitar in C++
+- Port `_run()` in double precision, one sample at a time, and match the traces. Then change the pluck, then go to
+  SIMD, and to single precision if the traces allow.
+- **Replace the pluck** (below). Everything else in the physics stays.
+- **Any number of strings on the bridge,** not six, for Keyboard mode. Find out how many the browser can carry, and check that
+  a string can join or leave the bridge while others sound without a click.
+- A note's coefficients are worked out as it starts, from its exact pitch, because scales and A4 move pitches off the frets.
+- After the engine: the hole's filter, the 250 Hz one-pole, the radiation curve. The research uses a 1,024-tap
+  filter for that curve; try a short run of biquads.
+- Bring over the research's checks: energy balance, and the independent frequency-domain solution.
+- **The stretching loop is the first thing to make faster** (below). Levers, in order: rest it on quiet strings, fewer
+  lengthwise modes, a cheaper way to square the slope.
+
+### 3. First playable guitar
+- The sound comes from `processGlobal`, with silent voices tracking the keys (synthkit API.md §4a), as in string-model.
+  Notes come from `ctx.events()`, so that the arpeggiator and sequencer work.
+- **Guitar mode:** strings are chosen simply here, lowest fret on a free string. PR 5 does it properly.
+- **Keyboard mode:** the six strings are there as before, and a key that finds its string taken gets a spare copy of it on the
+  same bridge, which leaves once it has died away. A chord a guitar can play should sound the same in both modes: test that by equality.
+  Twelve strings at once would cost about twice six, so roughly 5× real time in the browser by the sketch below. That sets the limit on spares.
+- Switching modes stops held notes cleanly.
+- **The hands also rest on idle strings.** In the research all six ring freely, and too long for the kit's checks (below).
+- Apply a zone's `gain` to the pull, not the velocity, so that a crossfade in a multi keeps the tone. Check the sum tones, which don't scale in step.
+- Random playing with `stress.py`, both modes: every note must stop.
+- Questions for the owner: which mode should be the default, and does a key let go stop the note as quickly as it should?
+
+### 4. Touch and evenness
+- The research has three strengths per guitar (`touch_db`, pull, contact width). Join them into one curve over velocity.
+- **A fixed pull isn't even across the neck** (below). Let the pull depend on string and fret, and measure the result.
+- From soft to hard the recorded guitars differ by only about 7 to 10 dB. Players at a keyboard will want more, as on the horn: add a Dynamics control.
+- Vary each pluck's place, angle and strength a little, from a random stream per string. The recorded players did, and the model doesn't.
+- Soften the nylon's dull D string (−8 dB in the fit) if it bothers: it is that one guitar's.
+- Set full scale from hard strums *and* hard single notes high up each string, measured before the limiter.
+
+### 5. Fingering
+- This is about Guitar mode. Keyboard mode uses the same choice of string for its tone, and never has to steal one.
+- No look-ahead: a key must sound at once, so a ringing note never moves to another string.
+- Prefer the current hand position, then a free string, then the string whose note is oldest or already let go.
+- Controls: Auto or a fixed position; keyswitches for a string, as in string-model.
+- Later, if wanted: capo and drop tunings.
+
+### 6. Strumming
+- Two ways in: keys played together are spread by the strum, and a strum key replays the held chord down or up.
+- **Spreading needs the whole chord, and keys arrive over some milliseconds.** Waiting for it adds delay, so strumming is a mode, off by default.
+- Delay per string, its evenness and the level spread are guesses in the research. GuitarSet (CC BY 4.0) could supply them, if it can be fetched.
+
+### 7. The left hand
+- The riskiest engine work: today a string can only change length at rest. Try it in a lab tool first.
+- Bends change tension and keep the length. Hammer-ons and slides change the length while the string moves. A pull-off also plucks it a little.
+- Steel bends only upwards; nylon vibrato goes both ways.
+- In Keyboard mode there is no shared string to slur on, so slurs need a rule of their own or stay off there.
+- Slur automatically when a new key overlaps on the same string, as a control. Chords must not trigger it.
+
+### 8. Muting, harmonics, noises
+- Palm mute: broadband loss by the bridge. Harmonics: a light touch at a node.
+- Squeak: noise whose pitch follows the slide's speed, on wound strings only.
+- Noises follow the same gains as the notes, and are set by whether they can be heard over them.
+- **Buzz only if it goes quickly.** The research has no model of it.
+- AG-PT-set (CC BY 4.0) may have examples; nobody has opened it.
+
+### 9. Mics, room, level
+- `hole` above 1 sounded boomy to the owner. Leave it at 1 unless the mics give it a reason.
+- The research has no directivity for the guitar, only that it radiates evenly below about 300 Hz. The mics will be partly judgement.
+
+### 10. Blind tests
+- `tools/evaluation/blind_test` in instrument-research makes them. Before presets, because fixes here move the tone; the horn did it late and had to revisit.
+- Likely faults, from the research: soft steel notes 6 to 12 dB too bright at 1–6 kHz; loud nylon 5 to 6 dB short at 1–3 kHz; hard strums short of treble.
+
+### 11 and 12. Page, presets, release
+- Presets by playing style: fingerpicked, flat-picked, strummed, *tasto*, *ponticello*, muted.
+- `links` order, parameter IDs and feature switches are permanent after v0.1.0.
+- **Licence:** `nylon_mis` is fitted to Iowa's recordings, which have no formal licence. Before a commercial release, get
+  written confirmation or refit the nylon to the Meta Nylon Guitar (CC0, 348 notes).
+
+## Known before starting
+
+Measured on 31 December 2026 with throwaway scripts on the Python model at
+`ab69f12`, by numbers only, not by ear. Rerun them from `tools/` in PR 2.
+
+- **The research's pluck takes 32 ms from key to sound.** The finger lands for 12 ms and pulls for 18. That doesn't matter offline, and does at a keyboard.
+- **It can sound at once.** Instead of pulling, add the shape of the pulled string to the state and let go. On 8 notes (4 per guitar)
+  the difference from the research's pluck was 34 to 42 dB below the note over the first 0.3 s, and 28 to 41 over the first 20 ms (after a shift of one sample).
+  - String: `q_n = G_n P / (m W_n²)` in each direction. Lengthwise modes: `u_k = −R_k`.
+  - Bridge: solve `(I + S·ΣT/L) w = S f`, with `S = Σ U Uᵀ/(M W²)` over the body modes and `f` the pull's share at the bridge plus the stretching's.
+  - Body: `p_k = U_k·(f − w ΣT/L)/(M W²)`. Bridge and body are added to what is already there; the plucked string is overwritten.
+- **Replaying a ringing string hardly clicks.** Changing its length at once left a click above 2 kHz 36 to 45 dB below the pluck's own start; 12 ms of
+  damping first made it 37 to 55. So no second copy of each string is needed.
+- **Speed.** A C++ sketch of the loops (not a port; no output filters, fingering or synthkit), steel, about 1,000 string modes, one cloud core, × real time:
+
+  | | With stretching | Without |
+  |---|---|---|
+  | Native | 14 | 45 |
+  | Browser, SIMD | 11 | 35 |
+  | Browser, plain | 4 | 10 |
+
+  So **SIMD from the start** (Safari 16.4 or later), and **stretching is about two thirds of the cost**. Dropping modes above 10 kHz hardly helps while it is on.
+- **Peaks vary by 15 to 21 dB across the neck** at the same pull and strength, and mostly rise with the fret. On steel the loudest hard note (low E string, 15th fret) peaks 6 to 7 dB above a hard six-string strum.
+  So the research's advice to set full scale from a strum isn't enough.
+- **Stopping one string leaves the others ringing:** after a low E on steel, −46 dB after 1 s and −60 after 3 s, relative to the note.
+
+## Learned in PR 1
+
+- **Everything a guitar needs is about 100 numbers and 50 to 59 body resonances,** 10 KB for both. Coefficients depend on the sample
+  rate and the pitch, so the engine works them out.
+- **The sound hole's frequency is derived, not fitted:** it is where the bridge stands still between the air and top resonances.
+  `tests/tables_test.cpp` finds it again from the body in the table. If a body changes, it has to change too.
+- **The references use one pluck place per guitar,** the median the research fitted (12.3 cm from the bridge on nylon, 11.3 on steel). The
+  recorded players moved about, so single notes in `targets.csv` differ from `notes.csv` by more than the model's error.
+- `notes.csv` measures each partial at the string's own frequency, before the body shifts it. The C++ must measure the same way.
+
+## Risks
+
+| Risk | Where | If it goes wrong |
+|---|---|---|
+| Changing a string's length while it sounds clicks or adds energy | PR 7 | Crossfade two copies of that string |
+| The browser can't run several guitars in a multi, or Keyboard mode with many strings | PRs 2, 3, 12 | Less stretching, as a quality setting |
+| Automatic fingering picks odd strings | PR 5 | Fixed positions and keyswitches |
+| Soft notes stay too bright | PRs 4, 10 | Known and unexplained in the research: a fitted curve, as now |
+
+## Listening log
+
+| Round | The owner heard | What was measured | Change |
+|---|---|---|---|
+| Research, rounds 1 to 4 | Steel: "sounding a lot closer now", the rest can wait for the synth | See the research guide, §5.1 | |
+| Research, the nylon after its refit | "Nylon sounds good" | | This plan goes ahead with both |

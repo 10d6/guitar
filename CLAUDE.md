@@ -5,6 +5,23 @@ The owner plays it and gives feedback; Claude writes the code and opens PRs.
 The owner tests via the PR's GitHub Pages preview, and installs the plugin zips
 from CI at milestones.
 
+**Read [`docs/PLAN.md`](docs/PLAN.md) first:** the PRs in order, what each has
+to achieve, and what is already known. Update it in every PR.
+
+## The model
+
+- `src/model/` is the guitar: plain C++20, no synthkit, no allocation while
+  playing. So far it holds only the tables.
+- `src/model/Tables.h` and `tests/reference/` are generated. Never edit them:
+  change `tools/tables.py` and run it. It needs a checkout of
+  10d6/instrument-research (private, so CI can't run it):
+  `pip install numba scipy`, then `python3 tools/tables.py ../instrument-research`
+  (about 2 minutes); `--check` compares instead of writing.
+- The physics, the listening log and what was tried and dropped are in that
+  repo: start with `docs/plucked_strings/guitar_model.md`.
+- Strings are numbered from the top: 1 is the high E, 6 the low E.
+- This repo is public. Don't add recordings. Measured numbers are fine, with their source.
+
 ## Ground rules
 
 1. **`synthkit/API.md` is the contract.** Work in this repo needs only that
@@ -54,6 +71,7 @@ npx playwright install --with-deps chromium`. synthkit's CLAUDE.md has more
 ```
 cmake -S . -B build -G Ninja && cmake --build build
 ./build/guitar_render --check . --out build/renders
+ctest --test-dir build -R '^guitar_' -E '_check$' --output-on-failure   # the model's own tests
 ./build/guitar_render tests/chord.json --out x.wav
 ./build/guitar_render --params
 python3 synthkit/tools/stress.py build/guitar_render 300   # random playing: every note must stop (API.md §10; effects' mix at 0)
