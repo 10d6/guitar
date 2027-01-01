@@ -316,6 +316,55 @@ int main() {
     check(early == 6 && !late, way >= 2 ? "held for 20 s as a keyboard: notes still counted" : "held for 20 s as a guitar: notes still counted", late);
     check(p.level(19, 20) < -40, "    and nothing audible was cut: level at the end", p.level(19, 20));
   }
+  {  // filling in the strings between a chord's notes
+    const auto filled = [](int g, std::vector<int> v) {
+      Player p(g, false);
+      int more[8];
+      const int n = p.hands->fill(v.data(), static_cast<int>(v.size()), more);
+      v.insert(v.end(), more, more + n);
+      std::sort(v.begin(), v.end());
+      return v;
+    };
+    using V = std::vector<int>;
+    check(filled(1, {48, 55, 60, 64}) == V{48, 52, 55, 60, 64}, "C3 G3 C4 E4 becomes the open C chord");
+    check(filled(1, {45, 60, 64}) == V{45, 52, 57, 60, 64} && filled(1, {40, 56, 59, 64}) == V{40, 47, 52, 56, 59, 64}, "open A minor and E");
+    check(filled(1, {41, 57, 60, 65}) == V{41, 48, 53, 57, 60, 65} && filled(1, {43, 59, 62, 67}) == V{43, 50, 55, 59, 62, 67}, "F and G with a barre");
+    check(filled(1, {48, 60, 64}) == V{48, 52, 60, 64}, "C and E alone: no G is made up");
+    check(filled(1, {48, 52, 55}) == V{48, 52, 55}, "C3 E3 G3: no strings between, nothing added");
+    check(filled(1, {64}) == V{64}, "a single note stays one");
+    int wrong = 0, lost = 0, chords = 0, added = 0, more[8];
+    for (int g = 0; g < 2; ++g)
+      for (int root = 40; root < 60; ++root)
+        for (const V& shape : {V{0, 7}, V{0, 12}, V{0, 16}, V{0, 15}, V{0, 7, 16}, V{0, 7, 15}, V{0, 12, 16, 19}, V{0, 12, 15, 19}, V{0, 16, 19, 24}, V{0, 10, 16}, V{0, 7, 24}, V{0, 19, 24, 28}}) {
+          V v;
+          for (int s : shape) v.push_back(root + s);
+          for (const bool up : {false, true}) {
+            Player p(g, false);
+            const int n = p.hands->fill(v.data(), static_cast<int>(v.size()), more);
+            V all = v;
+            for (int i = 0; i < n; ++i) {
+              bool tone = false;
+              for (int c : v) tone = tone || (more[i] - c) % 12 == 0;
+              wrong += !tone || more[i] <= v.front() || more[i] >= v.back() || std::count(all.begin(), all.end(), more[i]);
+              all.push_back(more[i]);
+            }
+            std::sort(all.begin(), all.end());
+            if (up) std::reverse(all.begin(), all.end());
+            ++chords;
+            added += n;
+            std::vector<Player::Note> on;                     // strummed: one after the other
+            for (int m : all) { on.push_back(p.on(m)); p.run(0.0075); }
+            int still = 0;
+            for (const auto& o : on) still += p.sounds(o);
+            int keep = 0;                                     // against the chord as it was: filling must not cost a note of it
+            { Player q(g, false); V w = v; if (up) std::reverse(w.begin(), w.end()); std::vector<Player::Note> o2; for (int m : w) { o2.push_back(q.on(m)); q.run(0.0075); } for (const auto& o : o2) keep += q.sounds(o); }
+            lost += std::max(0, keep + n - still);
+          }
+        }
+    check(!wrong, "filled chords: notes that aren't the chord's, outside it, or there already", wrong);
+    check(!lost, "    notes lost when strummed, down and up", lost);
+    check(2 * added > chords, "    notes added to each, on average", static_cast<double>(added) / chords);
+  }
   if (failures) std::printf("%d FAILED\n", failures); else std::printf("OK\n");
   return failures != 0;
 }

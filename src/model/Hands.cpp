@@ -306,6 +306,74 @@ void Hands::pluck(Note& n, const Spot& spot) {
   g.pluck(place, q);
 }
 
+int Hands::fill(const int* notes, int count, int* added) const {
+  if (count < 2 || count > kOwn || now_.string >= 0) return 0;
+  Note chord[kOwn];
+  const Note* order[kOwn];
+  bool tone[12] = {};
+  for (int i = 0; i < count; ++i) {
+    chord[i].pitch = notes[i];
+    order[i] = &chord[i];
+    tone[((notes[i] % 12) + 12) % 12] = true;
+  }
+  Neck neck;
+  neck.hand = hand();
+  Plan now, best;
+  int budget = 3000;
+  search(order, count, 0, neck, 0, now, best, budget);
+  int pitch[kOwn], low = -1, high = kOwn;                    // strings are numbered from the highest
+  std::fill(pitch, pitch + kOwn, -1);
+  if (best.cost >= kTaken / 2) return 0;                     // no hand holds it
+  for (int i = 0; i < count; ++i) {
+    const Spot& s = best.spot[i];
+    if (s.string < 0 || s.spare) return 0;
+    put(neck, s.string, s.fret, now_.position > 0);
+    pitch[s.string] = notes[i];
+    low = std::max(low, s.string);
+    high = std::min(high, s.string);
+  }
+  struct Choice { int note[kOwn]; int count = 0; double cost = 0; } trying, chosen;
+  const auto playable = [&](const Neck& n) {                 // four fingers, or a barre if no string inside it is open
+    int fingers = 0, lowest = 99, above = 0, open = 0;
+    for (int i = high; i <= low; ++i) {
+      if (!n.held[i]) continue;
+      if (n.fret[i] == 0) { ++open; continue; }
+      ++fingers;
+      lowest = std::min(lowest, n.fret[i]);
+    }
+    for (int i = high; i <= low; ++i) above += n.held[i] && n.fret[i] > lowest;
+    return fingers <= 4 || (!open && above <= 3);
+  };
+  const auto each = [&](const auto& self, int string, int below, const Neck& n) -> void {     // from the lowest string up
+    while (string >= high && pitch[string] >= 0) below = pitch[string--];
+    if (string < high) {
+      if (trying.count > chosen.count || (trying.count == chosen.count && trying.cost < chosen.cost)) chosen = trying;
+      return;
+    }
+    int above = string;
+    while (pitch[above] < 0) --above;
+    const int open = static_cast<int>(std::lround(kGuitars[now_.guitar].strings[string].midi));
+    for (int fret = 0; fret <= kFrets; ++fret) {
+      const int p = open + fret;
+      if (p <= below || p >= pitch[above] || !tone[p % 12]) continue;
+      const double c = cost(n, string, fret);
+      if (c >= kStuck) continue;
+      Neck next = n;
+      put(next, string, fret, now_.position > 0);
+      if (!playable(next)) continue;
+      trying.note[trying.count++] = p;
+      trying.cost += c;
+      self(self, string - 1, p, next);
+      trying.cost -= c;
+      --trying.count;
+    }
+    self(self, string - 1, below, n);                        // or it is left out
+  };
+  each(each, low, -1, neck);
+  for (int i = 0; i < chosen.count; ++i) added[i] = chosen.note[i];
+  return chosen.count;
+}
+
 void Hands::letGo(int place, std::uint32_t id) {
   if (sounds(place, id)) strings_[place].held = false;
 }

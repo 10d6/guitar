@@ -58,6 +58,9 @@ class Hands {
   struct Note { std::uint32_t id; double pitch; Pluck pluck; int string = -1; int place = -1; };
   void play(Note* notes, int count);    // notes that start together: 16 at most
   int play(std::uint32_t id, double pitch, const Pluck& p) { Note n{id, pitch, p}; play(&n, 1); return n.place; }
+  // The notes a hand holding these could add on the strings between them: at most one a string, each one of the chord's own
+  // notes in some octave, and in order with the rest. `notes` are MIDI notes from low to high. Returns how many; 4 at most.
+  int fill(const int* notes, int count, int* added) const;
   void letGo(int place, std::uint32_t id);
   bool sounds(int place, std::uint32_t id) const { return place >= 0 && strings_[place].id == id; }   // false once it's still, or taken
   void stop();                          // all sound: fades within a few milliseconds

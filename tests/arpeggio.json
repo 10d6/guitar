@@ -1,0 +1,49 @@
+{
+ "patch": "init",
+ "params": {
+  "hand.keyup": 2,
+  "arp.on": 1,
+  "strum.auto": 1
+ },
+ "length": 5,
+ "events": [
+  {
+   "t": 0,
+   "on": 48,
+   "vel": 90
+  },
+  {
+   "t": 2,
+   "off": 48
+  },
+  {
+   "t": 0,
+   "on": 52,
+   "vel": 90
+  },
+  {
+   "t": 2,
+   "off": 52
+  },
+  {
+   "t": 0,
+   "on": 55,
+   "vel": 90
+  },
+  {
+   "t": 2,
+   "off": 55
+  }
+ ],
+ "expect": {
+  "soundBy": 0.3,
+  "silentAfter": 4.5,
+  "peakBelow": -1,
+  "levelAt": [
+   {
+    "t": 1,
+    "above": -50
+   }
+  ]
+ }
+}

@@ -8,6 +8,7 @@
 #include <cmath>
 
 #include "model/Hands.h"
+#include "model/Strum.h"
 
 using namespace sk;
 
@@ -30,9 +31,10 @@ struct Key : Voice {
 };
 
 struct AcousticGuitar : Synth {
-  Param kind, playAs, place, bright, dynamics, even, vary, keyUp, release, ring, position, string, channels, halfPedal;
+  Param kind, playAs, place, bright, dynamics, even, vary, keyUp, release, ring, position, string, channels, halfPedal, autoStrum, chordKeys, strumTime, accent, strumWait, fill, arp;
   MessageId neck, hand, ask;     // the page's fretboard: (place, string, fret, state), (fret), and the page asking for all of it
   guitar::Hands hands;
+  guitar::Strum strum;
   static constexpr int kKeys = 64;
   Key* keys[kKeys] = {};
   int keyCount = 0;
@@ -54,6 +56,12 @@ struct AcousticGuitar : Synth {
     position = b.add("left.position").name("Hand Position").choices({"Auto", "1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th", "10th", "11th", "12th"}).group("Left Hand");
     string = b.add("left.string").name("String").choices({"Auto", "6 (low E)", "5 (A)", "4 (D)", "3 (G)", "2 (B)", "1 (high E)"}).group("Left Hand");
     channels = b.add("left.channels").name("String per Channel").toggle().group("Left Hand");
+    chordKeys = b.add("strum.keys").name("Chord Keys").choices({"Play", "Silent"}).group("Strum");
+    autoStrum = b.add("strum.auto").name("Auto Strum").choices({"Off", "Down", "Up", "Alternate"}).group("Strum");
+    fill = b.add("strum.fill").name("Fill Strings").toggle().group("Strum");
+    strumTime = b.add("strum.time").name("Strum Time").range(1, 80).log().def(7.5).unit("ms").group("Strum");
+    accent = b.add("strum.accent").name("Accent").range(-12, 12).def(0).unit("dB").group("Strum");
+    strumWait = b.add("strum.wait").name("Chord Wait").range(5, 60).def(25).unit("ms").group("Strum");
     ring = b.add("hand.ring").name("Ring").range(0, 100).def(100).unit("%").group("Hands");
   }
 
@@ -63,14 +71,59 @@ struct AcousticGuitar : Synth {
     ask = b.add("neck.ask");
   }
 
-  // The keyswitches (synth.json): C0 any string, then C#0 to F#0 the strings from low to high, as String's choices.
+  // The keyswitches (synth.json): C0 any string, then C#0 to F#0 the strings from low to high, as String's choices; C1 to D#1
+  // strum. As a Guitar so do C2 to D#2, just below its lowest note and nearer to hand; a Keyboard plays those as notes.
   void processEvents(EventContext& ctx) override {
     for (const auto& m : ctx.messages())
       if (m.is(ask)) for (auto& s : shown) s = {};
-    for (const auto& e : ctx.in()) {
-      if (!e.keyswitch) ctx.out(e);
-      else if (e.isNoteOn()) ctx.setParam(string, static_cast<float>(e.note - 12));
+    const bool arpeggio = ctx.choice(arp) != 0;             // it plays the keys then, one by one
+    const auto beats = [&](double seconds) { return static_cast<double>(ctx.seconds(seconds)); };
+    guitar::Strum::Settings s;
+    s.automatic = arpeggio ? guitar::Strum::Auto::Off : static_cast<guitar::Strum::Auto>(ctx.choice(autoStrum));
+    s.silent = !arpeggio && ctx.choice(chordKeys) == 1;
+    s.gap = beats(static_cast<double>(ctx.get(strumTime)) / 1000);
+    s.uneven = static_cast<double>(ctx.get(vary)) / 100;
+    s.accent = static_cast<double>(ctx.get(accent));
+    s.wait = beats(static_cast<double>(ctx.get(strumWait)) / 1000);
+    s.join = beats(s.join);
+    s.tail = beats(s.tail);
+    s.restart = beats(s.restart);
+    if (ctx.on(fill) && !ctx.on(channels)) {
+      s.with = &hands;
+      s.fill = [](const void* h, const int* notes, int count, int* added) { return static_cast<const guitar::Hands*>(h)->fill(notes, count, added); };
     }
+    strum.set(s);
+    const auto send = [&](const guitar::Strum::Event& n) {
+      if (!n.on) { ctx.schedule(n.at, NoteOff{n.note, n.channel}); return; }
+      MidiEvent e = NoteOn{n.note, static_cast<float>(n.velocity), n.channel};
+      e.gain = static_cast<float>(n.gain);
+      ctx.schedule(n.at, e);
+    };
+    const int first = ctx.choice(playAs) == 0 ? 36 : 24;
+    for (const auto& e : ctx.in()) {
+      strum.run(e.beat, send);
+      const int key = e.note - (e.keyswitch ? 24 : first);
+      if ((e.isNoteOn() || e.isNoteOff()) && key >= 0 && key < 4 && (e.keyswitch || first == 36)) {
+        if (e.isNoteOn() && !arpeggio)
+          strum.stroke(e.beat, key >= 2, key == 1 ? guitar::Strum::Part::Low : key == 3 ? guitar::Strum::Part::High : guitar::Strum::Part::All, static_cast<double>(e.vel));
+        if (e.isNoteOff() && !e.keyswitch) ctx.out(e);       // it may have gone down as a Keyboard's note
+      } else if (e.keyswitch) {
+        if (e.isNoteOn() && e.note <= 18) ctx.setParam(string, static_cast<float>(e.note - 12));
+      } else if (e.isNoteOn()) {
+        if (strum.press(e.beat, e.note, e.channel, static_cast<double>(e.vel), static_cast<double>(e.gain), send)) ctx.out(e);
+      } else if (e.isNoteOff()) {
+        if (strum.release(e.beat, e.note, e.channel, send)) ctx.out(e);
+      } else {
+        if (e.isCC(120) || e.isCC(123)) strum.clear();
+        ctx.out(e);
+      }
+    }
+    strum.run(ctx.blockEnd(), send);
+  }
+
+  void onTransportJump(EventContext& ctx) override {
+    strum.jump(ctx.now());
+    Synth::onTransportJump(ctx);
   }
 
   std::unique_ptr<Voice> makeVoice() override {
@@ -82,6 +135,7 @@ struct AcousticGuitar : Synth {
 
   void prepare(const PrepareInfo& info) override {
     halfPedal = info.param("sk.halfPedal");
+    arp = info.param("arp.on");
     hands.prepare(info.sampleRate);
   }
 
