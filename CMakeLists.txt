@@ -27,6 +27,8 @@ if(NOT SYNTHKIT_WASM AND NOT SYNTHKIT_PLUGIN)
   add_executable(guitar_hands_test tests/hands_test.cpp src/model/Hands.cpp src/model/Guitar.cpp src/model/Radiation.cpp)
   target_compile_features(guitar_hands_test PRIVATE cxx_std_20)
   add_test(NAME guitar_hands COMMAND guitar_hands_test)
+  add_executable(guitar_even tools/even.cpp src/model/Hands.cpp src/model/Guitar.cpp src/model/Radiation.cpp)   # writes src/model/Even.h
+  target_compile_features(guitar_even PRIVATE cxx_std_20)
   add_executable(guitar_play tools/play.cpp src/model/Guitar.cpp src/model/Radiation.cpp)   # the model on its own
   target_compile_features(guitar_play PRIVATE cxx_std_20)
 endif()

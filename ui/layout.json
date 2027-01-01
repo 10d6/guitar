@@ -27,10 +27,23 @@
         {
           "param": "pluck.bright",
           "info": "Everything above about 1 kHz in the pluck, louder or softer: nail against flesh."
+        }
+      ]
+    },
+    {
+      "title": "Touch",
+      "controls": [
+        {
+          "param": "touch.dynamics",
+          "info": "How much louder and brighter a harder key is. 100% is a little more than real players were measured to use; at 0 every note is medium. Above 100% soft keys get softer still."
         },
         {
-          "param": "pluck.velocity",
-          "info": "How much a harder key plucks harder, louder and brighter. At 0 every note is medium."
+          "param": "touch.even",
+          "info": "A real guitar's notes differ a lot in loudness, as its body helps some more than others. At 0 they are left as they are, at 100% every note is about as loud as its neighbours."
+        },
+        {
+          "param": "touch.vary",
+          "info": "No two plucks are quite alike: a little in place, strength, angle and tone. At 0 they are."
         }
       ]
     },
@@ -38,12 +51,16 @@
       "title": "Hands",
       "controls": [
         {
+          "param": "hand.keyup",
+          "info": "What happens when you let go of a key. Ring: nothing, as on a guitar. The string sounds until it dies away or its next note. Lift: the finger comes off, so a fretted note stops and an open string rings on. Stop: the note stops. Keyboard always stops. The sustain pedal lets everything ring; the soft pedal (CC 67) rests the hand on the strings and stops all but the keys you hold."
+        },
+        {
           "param": "hand.release",
-          "info": "How long a note takes to fade when you let go of its key. The sustain pedal lets strings ring instead."
+          "info": "How long a string takes to fade once something stops it."
         },
         {
           "param": "hand.ring",
-          "info": "How freely the strings you aren't playing ring along while you hold others. At 0 the hand rests on them."
+          "info": "How freely the strings you aren't playing ring along with the others. At 0 the hand rests on them."
         }
       ]
     },
@@ -59,5 +76,29 @@
       "wide": true
     }
   ],
-  "keyboard": true
+  "keyboard": true,
+  "enabledWhen": {
+    "hand.keyup": {
+      "when": {
+        "param": "play.as",
+        "is": "Guitar"
+      },
+      "why": "As a keyboard, a key let go always stops its note."
+    },
+    "hand.release": {
+      "when": {
+        "any": [
+          {
+            "param": "play.as",
+            "is": "Keyboard"
+          },
+          {
+            "param": "hand.keyup",
+            "isNot": "Ring"
+          }
+        ]
+      },
+      "why": "Nothing stops the strings with Key Up at Ring, except the soft pedal."
+    }
+  }
 }

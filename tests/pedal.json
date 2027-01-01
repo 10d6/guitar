@@ -70,5 +70,8 @@
       }
     ],
     "silentAfter": 7.5
+  },
+  "params": {
+    "hand.keyup": 2
   }
 }

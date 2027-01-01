@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "../src/model/Hands.h"
+#include "loudness.h"
 
 using namespace guitar;
 
@@ -150,6 +151,57 @@ int main() {
     bool rises = true;
     for (int v = 1; v <= 127; v += 6) { Player p(0, false); p.on(52, v / 127.0); p.run(0.3); const double l = p.level(0, 0.3); rises = rises && l > last; last = l; }
     check(rises, "louder with every step of velocity");
+  }
+  for (int g = 0; g < 2; ++g) {  // what a key let go does
+    const auto after = [&](KeyUp k, int key, bool rest, bool hush) {
+      Player p(g, false);
+      p.s.keyUp = k;
+      const auto n = p.on(key);
+      p.run(0.3);
+      p.off(n);
+      p.s.rest = rest;
+      if (hush) p.hands->hush();
+      p.run(1);
+      return p.level(1.1, 1.3) - p.level(0.2, 0.3);
+    };
+    check(after(KeyUp::Ring, 47, false, false) > -25, "Ring: a fretted note rings on", after(KeyUp::Ring, 47, false, false));
+    check(after(KeyUp::Lift, 47, false, false) < after(KeyUp::Ring, 47, false, false) - 12, "Lift: it stops, but for what the other strings picked up", after(KeyUp::Lift, 47, false, false));
+    check(after(KeyUp::Lift, 45, false, false) > -25, "    and an open one rings on", after(KeyUp::Lift, 45, false, false));
+    check(after(KeyUp::Ring, 47, true, false) < -40, "the hand rests: all stops", after(KeyUp::Ring, 47, true, false));
+    check(after(KeyUp::Ring, 47, false, true) < -40, "all notes off: the same", after(KeyUp::Ring, 47, false, true));
+  }
+  for (int g = 0; g < 2; ++g) {  // even along the neck
+    for (double v : {0.2, 0.5, 1.0}) {
+      std::vector<double> l[2];
+      for (int e = 0; e < 2; ++e)
+        for (int m = 40; m <= 83; ++m) { Player p(g, false); p.s.even = e; p.run(0.001); p.sound.clear(); p.on(m, v); p.run(0.4); l[e].push_back(loudness(p.sound)); }
+      double step[2] = {};
+      for (int e = 0; e < 2; ++e) for (std::size_t i = 1; i < l[e].size(); ++i) step[e] = std::max(step[e], std::abs(l[e][i] - l[e][i - 1]));
+      std::printf("      %s, velocity %.1f: largest step between neighbours %.1f dB, evened out %.1f\n", kGuitars[g].name, v, step[0], step[1]);
+      check(step[1] < 1.5, "Evenness: neighbouring notes are as loud", step[1]);
+    }
+    double last = -999, rise = 0;  // and from soft to hard without a jump
+    for (int v = 0; v <= 127; ++v) { Player p(g, false); p.on(52, v / 127.0); p.run(0.4); const double l = loudness(p.sound); if (v) rise = std::max(rise, l - last); last = l; }
+    check(rise < 0.5, "one step of velocity: at most this many dB louder", rise);
+  }
+  {  // a quieter zone is only quieter
+    std::vector<float> s[2];
+    for (int i = 0; i < 2; ++i) { Player p(1, false); Pluck q = touch(kGuitars[1], 1); q.gain = i ? 0.1 : 1; p.hands->play(1, 45, q); p.run(0.5); s[i] = p.sound; }
+    double d = 0, e = 0;
+    for (std::size_t i = 0; i < s[0].size(); ++i) { d += std::pow(static_cast<double>(s[1][i]) * 10 - static_cast<double>(s[0][i]), 2); e += std::pow(static_cast<double>(s[0][i]), 2); }
+    check(db(std::sqrt(d / e)) < -60, "a note at a tenth of the level is the same note: difference, dB", db(std::sqrt(d / e)));
+  }
+  {  // plucks differ with Variation, and the same way each time
+    double levels[2][12];
+    for (int run = 0; run < 2; ++run) {
+      Player p(0, false);
+      p.s.vary = 1;
+      p.run(0.001);
+      for (double& l : levels[run]) { p.sound.clear(); p.on(52); p.run(0.4); l = loudness(p.sound); }
+    }
+    const auto [lo, hi] = std::minmax_element(levels[0], levels[0] + 12);
+    check(*hi - *lo > 1 && *hi - *lo < 6, "Variation: twelve plucks spread over this many dB", *hi - *lo);
+    check(std::equal(levels[0], levels[0] + 12, levels[1]), "    and a second time the same");
   }
   if (failures) std::printf("%d FAILED\n", failures); else std::printf("OK\n");
   return failures != 0;

@@ -122,7 +122,7 @@ void Guitar<R>::fret(int place, int string, int fret, double pitch) {
     for (int i = 0; i < kMaxModes + kPad; ++i) s.along[p][i] = 0;
     s.force[p] = 0;
   }
-  const double wave = std::sqrt(s.core / spec.massPerLength) / (2 * s.length);
+  const double wave = std::sqrt(spec.coreStiffness / spec.massPerLength) / (2 * s.length);
   for (int k = 0; k < kLags; ++k) {
     const double hz = std::min(wave * (k + 1), 0.45 * rate_);
     const Resonance r(hz, kPi * hz / kLengthwiseQ, h_);
@@ -241,6 +241,7 @@ void Guitar<R>::pluck(int place, const Pluck& p) {
   Slot& s = slots_[place];
   if (s.modes == 0) return;
   double g[kMaxModes], force;
+  s.core = spec_->strings[s.string].coreStiffness / std::max(p.gain, 1e-3);   // the stretching goes with the square of the swing: keep its share
   shape(s, p, g, force);
   const double angle = p.angle * kPi / 180, part[2] = {force * std::sin(angle), force * std::cos(angle)};
   for (int i = 0; i < 2; ++i)
