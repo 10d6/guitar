@@ -310,7 +310,7 @@ void Hands::letGo(int place, std::uint32_t id) {
   if (sounds(place, id)) strings_[place].held = false;
 }
 
-// A string that was let go and is still again: open once more, or off the bridge.
+// A string that is still again, about 90 dB down: open once more, or off the bridge. Its note is over, even if its key or the pedal is down.
 void Hands::rest(int place) {
   String& s = strings_[place];
   Guitar<float>& g = guitars_[playing_];
@@ -357,7 +357,7 @@ void Hands::render(float* out, int frames) {
   if (count_ >= 256) {
     count_ -= 256;
     look_ = (look_ + 1) % kPlaces;
-    if (strings_[look_].id && !strings_[look_].held && g.motion(look_) < kStill) rest(look_);
+    if (strings_[look_].id && g.motion(look_) < kStill) rest(look_);      // whether or not its key is still down
   }
 
   g.render(out, frames);

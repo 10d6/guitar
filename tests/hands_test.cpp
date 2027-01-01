@@ -300,6 +300,22 @@ int main() {
     p.run(2.5);
     check(up >= 7 && p.hands->hand() == 1, "after E5 the hand is at fret", up);
   }
+  for (int way = 0; way < 4; ++way) {  // a note ends once its string is still, even with its key or the pedal down
+    Player p(way & 1, way >= 2);
+    p.s.keyUp = KeyUp::Ring;
+    p.s.pedal = 1;
+    std::vector<Player::Note> notes;
+    for (int m : {40, 47, 52, 56, 59, 64}) notes.push_back(p.on(m));
+    p.off(notes[0]);
+    p.run(2);
+    int early = 0, late = 0;
+    for (const auto& n : notes) early += p.sounds(n);
+    p.run(18);
+    for (const auto& n : notes) late += p.sounds(n);
+    for (int i = 0; i < Hands::places(); ++i) late += p.hands->stateOf(i) != 0;
+    check(early == 6 && !late, way >= 2 ? "held for 20 s as a keyboard: notes still counted" : "held for 20 s as a guitar: notes still counted", late);
+    check(p.level(19, 20) < -40, "    and nothing audible was cut: level at the end", p.level(19, 20));
+  }
   if (failures) std::printf("%d FAILED\n", failures); else std::printf("OK\n");
   return failures != 0;
 }
