@@ -1,0 +1,105 @@
+// The guitar: stiff, lossy strings, each moving up-and-down and across, joined at one bridge to a body of resonators.
+//
+// A string, seen from the bridge, is a straight line from the nut to the bridge plus a sum of modes. The two share only
+// inertia, so each mode is an oscillator pushed by the bridge's acceleration, and all the modes' accelerations push back.
+// The body is resonators with positive masses. The trapezoidal rule keeps the energy balance exactly, so nothing can grow.
+// A swinging string is also pulled longer; that drives a wave along it, whose pull on the bridge adds tones at the sums
+// of the partials' frequencies. The physics and its sources: instrument-research, docs/plucked_strings/guitar_model.md.
+//
+// A mode's state is kept as a force on the bridge: velocity v and displacement q times (mass shared with the bridge) x
+// (2 / time step), q also divided by the time step. Then the force is a plain sum, and a step is one pass:
+//     v' = h - g A;  q += v';  v = 2 v' - v;      then, for the next sample,   h = a (v - b q)
+//
+// R is float to play, double to check against the research. Nothing here allocates after prepare().
+#pragma once
+
+#include <memory>
+
+#include "Radiation.h"
+#include "Simd.h"
+#include "Tables.h"
+
+namespace guitar {
+
+// Letting go of a string that was pulled aside.
+struct Pluck {
+  double pull = 0.0016;       // m
+  double place = 0.12;        // m from the bridge
+  double halfWidth = 0.0015;  // m, contact with the finger or pick: wider is duller
+  double touchDb = 0;         // everything above kTouchHighHz, against everything below kTouchLowHz
+  double angle = kPluckAngle; // degrees from the top's plane
+  bool balance = true;        // the string's own level and shelf, and the open strings'
+};
+
+inline constexpr double kRestBelow = 1e-7, kRestTrim = 1e-5;   // see setRest
+
+template <class R>
+class Guitar {
+ public:
+  static constexpr int kStrings = 6, kMaxStrings = 16, kMaxModes = 192;
+
+  Guitar();
+  ~Guitar();
+
+  void prepare(double sampleRate);      // allocates
+  void setSpec(const GuitarSpec& spec); // another guitar, at rest, with its six strings open
+
+  // Places 0 to 5 are the guitar's own strings (0 is the highest). Any further place can hold another copy of one of
+  // them, on the same bridge.
+  // Stops string `string` at `fret` in this place: it starts again from rest, at the pitch given (a MIDI note).
+  void fret(int place, int string, int fret, double pitch);
+  void remove(int place);                    // takes a further string off the bridge
+  void damp(int place, double perSecond);    // extra loss while something rests on the string; 0: none
+  void pluck(int place, const Pluck& p);     // at once: the string (at rest until now) is let go
+  bool has(int place) const { return slots_[place].modes > 0; }
+  double motion(int place) const;            // how much the string moves: m/s, roughly
+
+  void render(float* out, int frames);       // ADDS the sound
+  double step();                             // one sample: the bridge's up-and-down acceleration, m/s^2
+
+  // The research's finger, for tests: pushes the string with `force` of the pluck's full pull during the next step.
+  void push(int place, const Pluck& p, double force);
+
+  void setStretch(double share) { stretch_ = share; }
+  // To save work: the stretching stops on strings whose slope squared sums to less than this (0: never rests), and
+  // leaves out the highest modes while they hold less than `trim` of that sum.
+  void setRest(double slopeSquared, double trim) { restBelow_ = slopeSquared; trim_ = trim; }
+  bool asleep() const { return asleep_; }    // everything has died away: step() costs nothing until the next pluck
+  double energy() const;                     // joules, in strings and body, without the stretching
+
+ private:
+  struct Slot;
+  void shape(const Slot& s, const Pluck& p, double* g, double& force) const;
+  void predict(Slot& s);                     // h and the force, after the state was changed from outside
+  void predictBody();
+  void losses(Slot& s);
+  void settleBridge();
+  double lengthwise(Slot& s, bool standing = false);
+  void rest(Slot& s);
+  void clear(double bridge);
+  static int slopesOf(const Slot& s);
+
+  const GuitarSpec* spec_ = &kGuitars[0];
+  double rate_ = 48000, h_ = 1 / 48000.0, stretch_ = 0, restBelow_ = kRestBelow, trim_ = kRestTrim;
+  std::unique_ptr<Slot[]> slots_;
+  int places_ = kStrings;
+
+  // the body
+  int bodyModes_ = 0;
+  double bq_[kMaxBodyModes] = {}, bv_[kMaxBodyModes] = {}, bh_[kMaxBodyModes] = {}, ba_[kMaxBodyModes] = {}, bb_[kMaxBodyModes] = {};
+  double up_[kMaxBodyModes] = {}, across_[kMaxBodyModes] = {}, gUp_[kMaxBodyModes] = {}, gAcross_[kMaxBodyModes] = {}, bw2_[kMaxBodyModes] = {}, bm_[kMaxBodyModes] = {};
+  double sumUp_ = 0, sumAcross_ = 0;
+
+  // the bridge, up-and-down [0] and across [1]
+  double w_[2] = {}, v_[2] = {}, push_[2] = {}, pull_ = 0;
+  double tension_ = 0, inertia_ = 0, load_ = 0, inv_[2][2] = {};
+  bool unsettled_ = true, asleep_ = false;
+  int count_ = 0;
+
+  Radiation radiation_;
+};
+
+extern template class Guitar<float>;
+extern template class Guitar<double>;
+
+}  // namespace guitar

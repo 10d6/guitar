@@ -1,0 +1,505 @@
+#include "Guitar.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace guitar {
+namespace {
+
+constexpr double kPi = 3.14159265358979323846;
+constexpr int kLags = kLengthwiseModes, kPad = 16;
+
+// A resonance at hz losing amplitude at sigma (1/s), as the step's a and b: the trapezoidal rule with its pole put
+// exactly where the resonance's is. rubbing is an extra, unmatched loss.
+struct Resonance {
+  double b4, s2;   // (time step x W)^2 / 4, and the time step x loss
+  Resonance(double hz, double sigma, double h) {
+    const double r = std::exp(-sigma * h), angle = 2 * kPi * hz * h, half = std::sin(angle / 2), den = 1 + 2 * r * std::cos(angle) + r * r;
+    b4 = ((1 - r) * (1 - r) + 4 * r * half * half) / den;
+    s2 = 2 * (1 - r * r) / den;
+  }
+  double a(double rubbing = 0) const { return 1 / (1 + s2 + rubbing + b4); }
+};
+
+}  // namespace
+
+template <class R>
+struct alignas(16) Guitar<R>::Slot {
+  int modes = 0, slopes = 0;     // modes in use; those the stretching uses
+  int string = 0, fret = 0;
+  bool stretching = false;
+  double pitchHz = 0, length = 1, mass = 0, tension = 0, stiffness = 0;   // mass and tension / length of the sounding part
+  double rubbing = 0, free = 0;  // free: the mass that belongs to no mode (mass / 3 less the modes' share)
+  double force[2] = {};          // what the modes push the bridge with
+  double slope = 0, core = 0;
+  alignas(16) R q[2][kMaxModes] = {}, v[2][kMaxModes] = {}, h[2][kMaxModes] = {};
+  alignas(16) R a[kMaxModes] = {}, b[kMaxModes] = {}, g[kMaxModes] = {}, e[kMaxModes] = {};   // e: from q to the slope's Fourier series
+  double loss[kMaxModes] = {}, share[kMaxModes] = {};   // 1 + s2 + b4; C^2 / m
+  alignas(16) R along[2][kMaxModes + kPad] = {};
+  alignas(16) R u[12] = {}, uv[12] = {}, ua[12] = {}, ub[12] = {};    // the wave along the string, modes 1 to 10 in [0..9]
+
+  double c(int n) const { return mass * ((n & 1) ? 1 : -1) / (n * kPi); }   // the mass mode n (from 1) shares with the bridge
+};
+
+template <class R> Guitar<R>::Guitar() : slots_(new Slot[kMaxStrings]) { prepare(48000); }
+template <class R> Guitar<R>::~Guitar() = default;
+
+template <class R>
+void Guitar<R>::prepare(double sampleRate) {
+  rate_ = sampleRate;
+  h_ = 1 / sampleRate;
+  radiation_.prepare(sampleRate);
+  setSpec(*spec_);
+}
+
+template <class R>
+void Guitar<R>::setSpec(const GuitarSpec& spec) {
+  spec_ = &spec;
+  stretch_ = spec.stretch;
+  radiation_.setSpec(spec);
+  bodyModes_ = 0;
+  for (int i = 0; i < spec.bodyModeCount; ++i) {
+    const BodyMode& m = spec.body[i];
+    if (m.hz >= 0.45 * rate_) continue;
+    const int k = bodyModes_++;
+    const double w = 2 * kPi * m.hz;
+    const Resonance r(m.hz, kPi * m.hz / m.q, h_);
+    bw2_[k] = 4 * r.b4 / (h_ * h_);
+    bm_[k] = m.kg * w * w / bw2_[k];   // the step stiffens high resonances: keep each one's give
+    ba_[k] = r.a();
+    bb_[k] = 2 * r.b4;
+    up_[k] = m.up;
+    across_[k] = m.across;
+    gUp_[k] = ba_[k] * h_ / 2 / bm_[k] * m.up;
+    gAcross_[k] = ba_[k] * h_ / 2 / bm_[k] * m.across;
+  }
+  while (bodyModes_ & 1) { const int k = bodyModes_++; bw2_[k] = bm_[k] = 1; ba_[k] = bb_[k] = up_[k] = across_[k] = gUp_[k] = gAcross_[k] = 0; }
+  for (int i = 0; i < kMaxBodyModes; ++i) bq_[i] = bv_[i] = bh_[i] = 0;
+  sumUp_ = sumAcross_ = pull_ = 0;
+  for (int p = 0; p < 2; ++p) w_[p] = v_[p] = push_[p] = 0;
+  count_ = 0;
+  asleep_ = false;
+  for (int i = kStrings; i < kMaxStrings; ++i) slots_[i].modes = 0;
+  places_ = kStrings;
+  for (int i = 0; i < kStrings; ++i) fret(i, i, 0, spec.strings[i].midi);
+}
+
+template <class R>
+int Guitar<R>::slopesOf(const Slot& s) { return std::min(s.modes, static_cast<int>(kSlopeTopHz / s.pitchHz)); }
+
+template <class R>
+void Guitar<R>::fret(int place, int string, int fret, double pitch) {
+  Slot& s = slots_[place];
+  const StringSpec& spec = spec_->strings[string];
+  s.string = string;
+  s.fret = fret;
+  s.pitchHz = 440 * std::exp2((pitch - 69) / 12);
+  s.length = spec_->length / std::exp2(fret / 12.0);
+  s.mass = spec.massPerLength * s.length;
+  s.tension = spec.massPerLength * 4 * s.length * s.pitchHz * s.pitchHz;
+  s.stiffness = spec.stiffness * std::exp2(fret / 6.0);
+  s.core = spec.coreStiffness;
+  s.rubbing = 0;
+  const double top = std::min(kHighestPartialHz, 0.45 * rate_);
+  int n = 0;
+  while (n < kMaxModes) {
+    const double k = n + 1, bend = s.stiffness * k * k, hz = k * s.pitchHz * std::sqrt(1 + bend), w = 2 * kPi * hz;
+    if (hz >= top) break;
+    const double eta = (spec.lossFriction + spec.lossAir / w + bend * spec.lossBending) / (1 + bend);
+    const Resonance r(hz, w * eta / 2, h_);
+    const double c = s.c(n + 1), m = s.mass / 2;
+    s.b[n] = static_cast<R>(2 * r.b4);
+    s.loss[n] = 1 + r.s2 + r.b4;
+    s.share[n] = c * c / m;
+    s.e[n] = static_cast<R>(h_ * h_ / 2 / c * k * kPi / s.length);
+    ++n;
+  }
+  s.modes = n;
+  for (; n & 3; ++n) { s.b[n] = s.e[n] = 0; s.loss[n] = 1; s.share[n] = 0; }
+  s.slopes = slopesOf(s);
+  for (int p = 0; p < 2; ++p) {
+    for (int i = 0; i < n; ++i) s.q[p][i] = s.v[p][i] = s.h[p][i] = 0;
+    for (int i = 0; i < kMaxModes + kPad; ++i) s.along[p][i] = 0;
+    s.force[p] = 0;
+  }
+  const double wave = std::sqrt(s.core / spec.massPerLength) / (2 * s.length);
+  for (int k = 0; k < kLags; ++k) {
+    const double hz = std::min(wave * (k + 1), 0.45 * rate_);
+    const Resonance r(hz, kPi * hz / kLengthwiseQ, h_);
+    s.ua[k] = static_cast<R>(r.a());
+    s.ub[k] = static_cast<R>(2 * r.b4);
+    s.u[k] = s.uv[k] = 0;
+  }
+  pull_ -= s.slope;
+  s.slope = 0;
+  s.stretching = false;
+  if (place >= places_) places_ = place + 1;
+  losses(s);
+}
+
+template <class R>
+void Guitar<R>::remove(int place) {
+  Slot& s = slots_[place];
+  pull_ -= s.slope;
+  s.slope = 0;
+  s.modes = 0;
+  s.stretching = false;
+  while (places_ > kStrings && slots_[places_ - 1].modes == 0) --places_;
+  unsettled_ = true;
+}
+
+template <class R>
+void Guitar<R>::losses(Slot& s) {
+  s.free = s.mass / 3;
+  for (int n = 0; n < ((s.modes + 3) & ~3); ++n) {
+    const double a = 1 / (s.loss[n] + s.rubbing * h_), g = a * s.share[n];
+    s.a[n] = static_cast<R>(a);
+    s.g[n] = static_cast<R>(g);
+    s.free -= g;
+  }
+  predict(s);
+  unsettled_ = true;
+}
+
+template <class R>
+void Guitar<R>::damp(int place, double perSecond) {
+  Slot& s = slots_[place];
+  if (s.modes == 0 || s.rubbing == perSecond) return;
+  s.rubbing = perSecond;
+  losses(s);
+}
+
+template <class R>
+void Guitar<R>::predict(Slot& s) {
+  using F = Four<R>;
+  for (int p = 0; p < 2; ++p) {
+    F sum = F::all(0);
+    for (int n = 0; n < s.modes; n += 4) {
+      const F v = F::load(s.v[p] + n), h = F::load(s.a + n) * (v - F::load(s.b + n) * F::load(s.q[p] + n));
+      h.store(s.h[p] + n);
+      sum = sum + (h - v);
+    }
+    s.force[p] = static_cast<double>(sum.sum());
+  }
+}
+
+template <class R>
+void Guitar<R>::predictBody() {
+  sumUp_ = sumAcross_ = 0;
+  for (int k = 0; k < bodyModes_; ++k) {
+    bh_[k] = ba_[k] * (bv_[k] - bb_[k] * bq_[k]);
+    sumUp_ += up_[k] * bh_[k];
+    sumAcross_ += across_[k] * bh_[k];
+  }
+}
+
+// What every string and the body weigh on the bridge together, and the inverse the step needs.
+template <class R>
+void Guitar<R>::settleBridge() {
+  tension_ = inertia_ = 0;
+  for (int i = 0; i < places_; ++i)
+    if (slots_[i].modes) { tension_ += slots_[i].tension; inertia_ += 2 * slots_[i].free / h_; }
+  load_ = tension_ * h_ / 2 + inertia_;
+  double a = 1, b = 0, c = 0, d = 1;
+  for (int k = 0; k < bodyModes_; ++k) {
+    a += load_ * up_[k] * gUp_[k];
+    b += load_ * up_[k] * gAcross_[k];
+    c += load_ * across_[k] * gUp_[k];
+    d += load_ * across_[k] * gAcross_[k];
+  }
+  const double det = a * d - b * c;
+  inv_[0][0] = d / det; inv_[0][1] = -b / det; inv_[1][0] = -c / det; inv_[1][1] = a / det;
+  unsettled_ = false;
+}
+
+// The string's shape when pulled aside, as its modes' share of the pull, and the pull in newtons.
+template <class R>
+void Guitar<R>::shape(const Slot& s, const Pluck& p, double* g, double& force) const {
+  const StringSpec& spec = spec_->strings[s.string];
+  const double beta = std::clamp(p.place / s.length, 0.01, 0.99), wide = kPi / s.length * p.halfWidth;
+  double touch = p.touchDb, level = 0;
+  if (p.balance) {
+    touch += spec.shelfDb + (s.fret ? 0 : spec_->openShelfDb);
+    level = spec.levelDb + (s.fret ? 0 : spec_->openLevelDb);
+  }
+  const double range = std::log(kTouchHighHz / kTouchLowHz);
+  for (int n = 0; n < s.modes; ++n) {
+    const double k = n + 1, hz = k * s.pitchHz * std::sqrt(1 + s.stiffness * k * k), high = std::clamp(std::log(hz / kTouchLowHz) / range, 0.0, 1.0);
+    g[n] = std::sin(k * kPi * (1 - beta)) * std::exp(-(k * wide) * (k * wide) + touch * high * std::log(10.0) / 20);
+  }
+  force = p.pull * s.tension / (beta * (1 - beta)) * std::pow(10.0, level / 20);
+}
+
+// Pulling a string aside slowly and letting go leaves everything where it stood while pulled: so add that standing shape
+// to the bridge and the body, put the string in it, and let go at once. Nothing is late, and nothing is approximated
+// but the finger's own small thump before the release.
+template <class R>
+void Guitar<R>::pluck(int place, const Pluck& p) {
+  Slot& s = slots_[place];
+  if (s.modes == 0) return;
+  double g[kMaxModes], force;
+  shape(s, p, g, force);
+  const double angle = p.angle * kPi / 180, part[2] = {force * std::sin(angle), force * std::cos(angle)};
+  for (int i = 0; i < 2; ++i)
+    for (int n = 0; n < s.modes; ++n) {
+      s.q[i][n] = static_cast<R>(s.c(n + 1) * 2 / (h_ * h_) * g[n] * part[i] / (s.mass / 2 * (2 * static_cast<double>(s.b[n]) / (h_ * h_))));
+      s.v[i][n] = 0;
+    }
+  asleep_ = false;
+  s.rubbing = 0;
+  losses(s);
+  pull_ -= s.slope;
+  s.slope = 0;
+  double f[2] = {};
+  if (stretch_ > 0) {
+    s.stretching = true;
+    s.slopes = slopesOf(s);
+    for (int k = 0; k < kLags; ++k) s.u[k] = s.uv[k] = 0;
+    const double square = lengthwise(s, true);          // finds the slope's series; the wave itself stands still while pulled
+    for (int k = 0; k < kLags; ++k) { s.u[k] = -s.along[0][kMaxModes + k]; s.uv[k] = 0; }
+    s.slope = s.core * square / 4;
+    f[0] = stretch_ * s.slope;
+    pull_ += s.slope;
+  }
+  const double x = 1 - std::clamp(p.place / s.length, 0.01, 0.99);
+  f[0] += part[0] * x;
+  f[1] += part[1] * x;
+  double tension = 0, s00 = 0, s01 = 0, s11 = 0;
+  for (int i = 0; i < places_; ++i) if (slots_[i].modes) tension += slots_[i].tension;
+  for (int k = 0; k < bodyModes_; ++k) {
+    const double give = 1 / (bm_[k] * bw2_[k]);
+    s00 += give * up_[k] * up_[k]; s01 += give * up_[k] * across_[k]; s11 += give * across_[k] * across_[k];
+  }
+  const double a = 1 + s00 * tension, b = s01 * tension, d = 1 + s11 * tension, det = a * d - b * b;
+  const double r0 = s00 * f[0] + s01 * f[1], r1 = s01 * f[0] + s11 * f[1], w0 = (r0 * d - r1 * b) / det, w1 = (r1 * a - r0 * b) / det;
+  w_[0] += w0;
+  w_[1] += w1;
+  for (int k = 0; k < bodyModes_; ++k) bq_[k] += (up_[k] * (f[0] - tension * w0) + across_[k] * (f[1] - tension * w1)) / (bm_[k] * bw2_[k] * h_);
+  predictBody();
+}
+
+template <class R>
+void Guitar<R>::push(int place, const Pluck& p, double amount) {
+  Slot& s = slots_[place];
+  double g[kMaxModes], force;
+  shape(s, p, g, force);
+  force *= amount;
+  asleep_ = false;
+  if (stretch_ > 0) s.stretching = true;
+  const double angle = p.angle * kPi / 180, part[2] = {force * std::sin(angle), force * std::cos(angle)};
+  for (int i = 0; i < 2; ++i) {
+    for (int n = 0; n < s.modes; ++n) {
+      const double add = static_cast<double>(s.a[n]) * s.c(n + 1) * g[n] * part[i] / (s.mass / 2);
+      s.h[i][n] += static_cast<R>(add);
+      s.force[i] += add;
+    }
+    push_[i] += part[i] * (1 - p.place / s.length);
+  }
+}
+
+// The string's stretching: half its slope squared, as a cosine series along the string, drives the wave along it.
+// Returns the pull on the bridge above the resting tension. With `standing`, leaves the series' terms after along[0]
+// and returns the sum of the squares instead.
+template <class R>
+double Guitar<R>::lengthwise(Slot& s, bool standing) {
+  using F = Four<R>;
+  const int count = s.slopes;
+  F r1 = F::all(0), r2 = r1, r3 = r1, r4 = r1, r5 = r1, r6 = r1, r7 = r1, r8 = r1, r9 = r1, r10 = r1, square = r1;
+  R term[12] = {};
+  for (int p = 0; p < 2; ++p) {
+    R* x = s.along[p];
+    for (int n = 0; n < count; n += 4) (F::load(s.q[p] + n) * F::load(s.e + n)).store(x + n);
+    for (int n = count; n < ((count + 3) & ~3); ++n) x[n] = 0;
+    for (int n = 0; n < count; n += 4) {
+      const F y = F::load(x + n);
+      square = square + y * y;
+      r1 = r1 + y * F::load(x + n + 1);
+      r2 = r2 + y * F::load(x + n + 2);
+      r3 = r3 + y * F::load(x + n + 3);
+      r4 = r4 + y * F::load(x + n + 4);
+      r5 = r5 + y * F::load(x + n + 5);
+      r6 = r6 + y * F::load(x + n + 6);
+      r7 = r7 + y * F::load(x + n + 7);
+      r8 = r8 + y * F::load(x + n + 8);
+      r9 = r9 + y * F::load(x + n + 9);
+      r10 = r10 + y * F::load(x + n + 10);
+    }
+    for (int k = 2; k <= kLags; ++k) {                       // the sums n + m = k
+      R t = 0;
+      for (int i = 0; i < (k - 1) / 2; ++i) t += x[i] * x[k - 2 - i];
+      t += t;
+      if (!(k & 1)) t += x[k / 2 - 1] * x[k / 2 - 1];
+      term[k - 1] += t;
+    }
+  }
+  const F lag[kLags] = {r1, r2, r3, r4, r5, r6, r7, r8, r9, r10};
+  for (int k = 0; k < kLags; ++k) term[k] = static_cast<R>(0.25) * (2 * lag[k].sum() + term[k]);
+  double pull = 0.25 * static_cast<double>(square.sum());
+  R even = 0, odd = 0;
+  R* keep = s.along[0] + kMaxModes;
+  for (int k = 0; k < kLags; ++k) {
+    const R v = s.ua[k] * (s.uv[k] - s.ub[k] * (s.u[k] + term[k]));
+    s.u[k] += v;
+    s.uv[k] = 2 * v - s.uv[k];
+    ((k & 1) ? even : odd) += term[k] + s.u[k];
+    keep[k] = term[k];
+  }
+  if (standing) return 4 * pull;
+  return s.core * (pull + static_cast<double>(even) - static_cast<double>(odd));
+}
+
+// Now and then: leaves out of the stretching the highest modes that no longer matter to it, and all of it once the
+// string is quiet. Both come back at the next pluck.
+template <class R>
+void Guitar<R>::rest(Slot& s) {
+  double size[kMaxModes + 3], all = 0;
+  for (int n = 0; n < s.slopes; ++n) {
+    const double e = static_cast<double>(s.e[n]), w = 2 * static_cast<double>(s.b[n]);
+    double a = 0;
+    for (int p = 0; p < 2; ++p) { const double q = static_cast<double>(s.q[p][n]), v = static_cast<double>(s.v[p][n]); a += q * q + v * v / w; }
+    all += size[n] = e * e * a;
+  }
+  if (all < restBelow_) { s.stretching = false; s.slope = 0; return; }
+  double left = 0;
+  int n = s.slopes;
+  while (n > 0 && left + size[n - 1] < trim_ * all) left += size[--n];
+  n = (n + 3) & ~3;
+  for (; s.slopes > n; --s.slopes) s.along[0][s.slopes - 1] = s.along[1][s.slopes - 1] = 0;
+}
+
+// A mode that has died away is set to exactly nothing: left alone it would shrink to numbers so small that processors
+// take many times as long over them, and the browser can't turn that off. Once everything has, the guitar sleeps.
+template <class R>
+void Guitar<R>::clear(double bridge) {
+  constexpr R kNothing = static_cast<R>(1e-15);   // N; a loud note's strongest modes are about 10
+  bool silent = bridge < 1e-9;
+  for (int i = 0; i < places_; ++i) {
+    Slot& s = slots_[i];
+    for (int p = 0; p < 2; ++p)
+      for (int n = 0; n < s.modes; ++n) {
+        if (std::abs(s.q[p][n]) < kNothing && std::abs(s.v[p][n]) < kNothing) s.q[p][n] = s.v[p][n] = s.h[p][n] = 0;
+        else if (std::abs(s.v[p][n]) > static_cast<R>(1e-11)) silent = false;
+      }
+    for (int k = 0; k < kLags; ++k)
+      if (std::abs(s.u[k]) < static_cast<R>(1e-20) && std::abs(s.uv[k]) < static_cast<R>(1e-20)) s.u[k] = s.uv[k] = 0;
+  }
+  if (!silent) return;
+  asleep_ = true;
+  for (int i = 0; i < places_; ++i) {
+    Slot& s = slots_[i];
+    for (int p = 0; p < 2; ++p) {
+      for (int n = 0; n < s.modes; ++n) s.q[p][n] = s.v[p][n] = s.h[p][n] = 0;
+      s.force[p] = 0;
+    }
+    for (int k = 0; k < kLags; ++k) s.u[k] = s.uv[k] = 0;
+    s.slope = 0;
+    s.stretching = false;
+  }
+  for (int k = 0; k < bodyModes_; ++k) bq_[k] = bv_[k] = bh_[k] = 0;
+  sumUp_ = sumAcross_ = pull_ = 0;
+  w_[0] = w_[1] = v_[0] = v_[1] = 0;
+}
+
+template <class R>
+double Guitar<R>::step() {
+  using F = Four<R>;
+  if (asleep_) return 0;
+  if (unsettled_) settleBridge();
+  double f0 = stretch_ * pull_ + push_[0] - tension_ * w_[0] + inertia_ * v_[0], f1 = push_[1] - tension_ * w_[1] + inertia_ * v_[1];
+  push_[0] = push_[1] = 0;
+  for (int i = 0; i < places_; ++i)
+    if (slots_[i].modes) { f0 -= slots_[i].force[0]; f1 -= slots_[i].force[1]; }
+
+  // the bridge's velocity half way through the step
+  double b0 = sumUp_, b1 = sumAcross_;
+  for (int k = 0; k < bodyModes_; ++k) { const double g = gUp_[k] * f0 + gAcross_[k] * f1; b0 += up_[k] * g; b1 += across_[k] * g; }
+  const double m0 = inv_[0][0] * b0 + inv_[0][1] * b1, m1 = inv_[1][0] * b0 + inv_[1][1] * b1;
+  const double a0 = 2 * (m0 - v_[0]) / h_, a1 = 2 * (m1 - v_[1]) / h_;
+  f0 -= load_ * m0;
+  f1 -= load_ * m1;
+  for (int p = 0; p < 2; ++p) { const double m = p ? m1 : m0; w_[p] += h_ * m; v_[p] = 2 * m - v_[p]; }
+
+  sumUp_ = sumAcross_ = 0;
+  for (int k = 0; k < bodyModes_; ++k) {
+    const double v = bh_[k] + gUp_[k] * f0 + gAcross_[k] * f1;
+    bq_[k] += v;
+    bv_[k] = 2 * v - bv_[k];
+    bh_[k] = ba_[k] * (bv_[k] - bb_[k] * bq_[k]);
+    sumUp_ += up_[k] * bh_[k];
+    sumAcross_ += across_[k] * bh_[k];
+  }
+
+  for (int i = 0; i < places_; ++i) {
+    Slot& s = slots_[i];
+    for (int p = 0; p < 2; ++p) {
+      const F push = F::all(static_cast<R>(p ? a1 : a0));
+      F sum = F::all(0);
+      for (int n = 0; n < s.modes; n += 4) {
+        const F v = F::load(s.h[p] + n) - F::load(s.g + n) * push, q = F::load(s.q[p] + n) + v, next = v + v - F::load(s.v[p] + n);
+        const F h = F::load(s.a + n) * (next - F::load(s.b + n) * q);
+        q.store(s.q[p] + n);
+        next.store(s.v[p] + n);
+        h.store(s.h[p] + n);
+        sum = sum + (h - next);
+      }
+      s.force[p] = static_cast<double>(sum.sum());
+    }
+  }
+
+  const bool look = (++count_ & 1023) == 0;
+  if (stretch_ > 0) {
+    pull_ = 0;
+    for (int i = 0; i < places_; ++i) {
+      Slot& s = slots_[i];
+      if (!s.modes || (!s.stretching && restBelow_ > 0)) continue;
+      s.slope = lengthwise(s);
+      if (look && restBelow_ > 0) rest(s);
+      pull_ += s.slope;
+    }
+  }
+  if (look) clear(std::abs(a0) + std::abs(a1));
+  return a0;
+}
+
+template <class R>
+void Guitar<R>::render(float* out, int frames) {
+  for (int i = 0; i < frames; ++i) out[i] += static_cast<float>(radiation_.process(step()));
+}
+
+template <class R>
+double Guitar<R>::motion(int place) const {
+  const Slot& s = slots_[place];
+  double e = 0;
+  for (int p = 0; p < 2; ++p)
+    for (int n = 0; n < s.modes; ++n) {
+      const double c = s.c(n + 1) * 2 / h_, v = static_cast<double>(s.v[p][n]) / c, q = static_cast<double>(s.q[p][n]) * h_ / c;
+      e += v * v + 2 * static_cast<double>(s.b[n]) / (h_ * h_) * q * q;
+    }
+  return std::sqrt(e / 2);
+}
+
+template <class R>
+double Guitar<R>::energy() const {
+  double e = 0;
+  for (int k = 0; k < bodyModes_; ++k) e += 0.5 * bm_[k] * (bv_[k] * bv_[k] + bw2_[k] * bq_[k] * h_ * bq_[k] * h_);
+  for (int i = 0; i < places_; ++i) {
+    const Slot& s = slots_[i];
+    if (!s.modes) continue;
+    const double m = s.mass / 2;
+    for (int p = 0; p < 2; ++p) {
+      double left = s.mass / 3;
+      for (int n = 0; n < s.modes; ++n) {
+        const double c = s.c(n + 1), v = static_cast<double>(s.v[p][n]) * h_ / 2 / c, q = static_cast<double>(s.q[p][n]) * h_ * h_ / 2 / c, w2 = 2 * static_cast<double>(s.b[n]) / (h_ * h_), all = v + c / m * v_[p];
+        e += 0.5 * m * (w2 * q * q + all * all);
+        left -= c * c / m;
+      }
+      e += 0.5 * left * v_[p] * v_[p] + 0.5 * s.tension * w_[p] * w_[p];
+    }
+  }
+  return e;
+}
+
+template class Guitar<float>;
+template class Guitar<double>;
+
+}  // namespace guitar

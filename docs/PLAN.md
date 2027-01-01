@@ -7,8 +7,8 @@ preview to play.
 
 | PR | What | Done when |
 |---|---|---|
-| **1. Identity, tables, references** (this one) | Scaffold, `synth.json`. `tools/tables.py` writes both guitars' strings, bodies and radiation as C++ tables, and what the research model plays as numbers | The tables regenerate identically; CI passes |
-| **2. The guitar in C++** | Six strings, bridge, body and radiation in `src/model/`, without synthkit. A pluck with no delay. SIMD | It matches the research model within limits set there; energy never grows; speed is measured natively and in the browser |
+| **1. Identity, tables, references** (done) | Scaffold, `synth.json`. `tools/tables.py` writes both guitars' strings, bodies and radiation as C++ tables, and what the research model plays as numbers | The tables regenerate identically; CI passes |
+| **2. The guitar in C++** (this one) | Six strings, bridge, body and radiation in `src/model/`, without synthkit. A pluck with no delay. SIMD | It matches the research model within limits set there; energy never grows; speed is measured natively and in the browser |
 | **3. First playable guitar** | Nylon and Steel, E2 to B5, played as a guitar or as a keyboard. Letting go damps a note; the pedal lets it ring. Velocity, pluck place, brightness | It plays in the preview; every note stops, in both modes. *Listening* |
 | **4. Touch and evenness** | One smooth curve from soft to hard, level across the neck, small differences between plucks, output level | No audible step along a string or between strings at any velocity; the loudest playing stays below −3 dBFS. *Listening* |
 | **5. Fingering** | Which string and fret a key gets: hand position, string choice by keyswitch, a string per MIDI channel | Common chord shapes land on playable strings; no string is stolen while another could take the note. *Listening* |
@@ -67,7 +67,9 @@ goes back to instrument-research.
 - **Guitar mode:** strings are chosen simply here, lowest fret on a free string. PR 5 does it properly.
 - **Keyboard mode:** the six strings are there as before, and a key that finds its string taken gets a spare copy of it on the
   same bridge, which leaves once it has died away. A chord a guitar can play should sound the same in both modes: test that by equality.
-  Twelve strings at once would cost about twice six, so roughly 5× real time in the browser by the sketch below. That sets the limit on spares.
+  A silent spare hardly changes the others, and joins and leaves without a click if it is damped for 50 ms first (PR 2). But six
+  silent ones move a nylon chord by −22 dB, so take spares off as soon as they are still.
+- **How many spares:** sixteen strings run at 7.5× real time in the browser. Ten spares, then, unless a multi needs the room.
 - Switching modes stops held notes cleanly.
 - **The hands also rest on idle strings.** In the research all six ring freely, and too long for the kit's checks (below).
 - Apply a zone's `gain` to the pull, not the velocity, so that a crossfade in a multi keeps the tone. Check the sum tones, which don't scale in step.
@@ -157,6 +159,34 @@ Measured on 31 December 2026 with throwaway scripts on the Python model at
 - **The references use one pluck place per guitar,** the median the research fitted (12.3 cm from the bridge on nylon, 11.3 on steel). The
   recorded players moved about, so single notes in `targets.csv` differ from `notes.csv` by more than the model's error.
 - `notes.csv` measures each partial at the string's own frequency, before the body shifts it. The C++ must measure the same way.
+
+## Learned in PR 2
+
+- **The C++ is the research model.** In double precision, with the research's slow finger, the bridge moves the same to −135 dB, which is as
+  far as the saved numbers go. One thing differs on purpose: a string stopped while it stretches lets go of the bridge at once, not a sample later.
+- **As it plays (single precision, plucked at once), all 720 reference notes are within 0.2 dB in level and 0.5 cents in pitch.** The research's
+  demo piece and strums are within 0.2 dB in every band from 80 Hz to 16 kHz (`tools/listen.py`).
+- **The pluck has no delay,** and differs from the slow finger's by −33 dB or less (−27 over the first 20 ms, worst on the low E, where
+  the finger's own thump is missing).
+- **Energy never rises** in any step, with seven strings on the bridge.
+- **One pass, not two.** With each mode's state kept as a force on the bridge, finishing one sample and preparing the next is one loop.
+- **The radiation curve is 24 resonators side by side,** fitted as the sample rate is set, instead of 1,024 taps: within about 0.3 dB nearly
+  everywhere, up to 0.7 around the steel's sharp corner near 8 kHz and at the very top.
+- **Speed,** × real time on one cloud core, every string plucked hard four times a second (`guitar_play --speed`; the browser is WebAssembly under Node, without synthkit):
+
+  | Strings | Native | Browser, SIMD | Browser, plain |
+  |---|---|---|---|
+  | 6 | 22 | 19 | 6 |
+  | 12 | 11 | 10 | 3 |
+  | 16 | 8 | 7.5 | 2.4 |
+
+  SIMD is on, so the page needs Chrome, Edge, Firefox, or Safari from 16.4. Plucking all the strings at once takes at most 9 % of a
+  128-sample block with six, 20 % with sixteen.
+- **Stretching is still over half the cost** at first. It drops its highest partials as they stop mattering and rests on quiet strings,
+  which changes the sound by −85 dB or less while it is loud.
+- **Dying notes did get slow,** as on the flute: undriven modes shrank to numbers that take processors many times as long. Modes are cleared below
+  10⁻¹⁵ N, and a silent guitar sleeps and costs nothing. Undamped, it takes 38 s (nylon) or more to get there.
+- **Left alone in the plan:** the research's frequency-domain check wasn't brought over, as matching the time-stepped model to −135 dB covers it.
 
 ## Risks
 
