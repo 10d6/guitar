@@ -1,0 +1,14 @@
+/* The neck (custom.js) */
+.neck-control { flex: 1 1 100%; width: 100%; min-width: 0; }
+.neck-frame { width: 0; min-width: 100%; overflow-x: auto; }
+.neck { display: block; width: 100%; min-width: 620px; height: auto; }
+.neck-fret { stroke: var(--edge); stroke-width: 2; }
+.neck-nut { stroke: var(--ink-soft); stroke-width: 5; }
+.neck-string { stroke: var(--ink-soft); opacity: 0.6; }
+.neck-number { fill: var(--ink-soft); font-size: 12px; text-anchor: middle; }
+.neck-name { text-anchor: start; }
+.neck-hand { fill: var(--accent); opacity: 0.45; }
+.neck-dot circle { fill: var(--panel); stroke: var(--accent); stroke-width: 2; }
+.neck-dot text { fill: var(--ink); font-size: 10.5px; font-weight: 600; text-anchor: middle; dominant-baseline: central; }
+.neck-down circle { fill: var(--accent); }
+.neck-down text { fill: var(--bg); }

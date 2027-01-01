@@ -1,0 +1,15 @@
+{
+  "patch": "steel",
+  "params": { "hand.keyup": 2, "left.channels": 1 },
+  "length": 6,
+  "events": [
+    { "t": 0, "on": 43, "vel": 90 }, { "t": 0, "on": 50, "vel": 90 }, { "t": 0, "on": 55, "vel": 90 },
+    { "t": 0, "on": 59, "vel": 90 }, { "t": 0, "on": 62, "vel": 90 }, { "t": 0, "on": 67, "vel": 90 },
+    { "t": 1, "off": 43 }, { "t": 1, "off": 50 }, { "t": 1, "off": 55 }, { "t": 1, "off": 59 }, { "t": 1, "off": 62 }, { "t": 1, "off": 67 },
+    { "t": 1.5, "on": 15, "vel": 100 }, { "t": 1.55, "off": 15 },
+    { "t": 1.6, "on": 57, "vel": 90 }, { "t": 2.4, "off": 57 },
+    { "t": 2.5, "on": 12, "vel": 100 }, { "t": 2.55, "off": 12 },
+    { "t": 2.6, "on": 64, "vel": 90, "ch": 2 }, { "t": 3.4, "off": 64, "ch": 2 }
+  ],
+  "expect": { "soundBy": 0.005, "silentAfter": 5, "peakBelow": -1, "levelAt": [{ "t": 1.8, "above": -45 }, { "t": 2.8, "above": -45 }] }
+}

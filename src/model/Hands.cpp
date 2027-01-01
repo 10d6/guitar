@@ -11,6 +11,9 @@ constexpr double kDecay = 6.907755;       // 60 dB, in nepers
 constexpr double kRestingHand = 30;       // 1/s: strings nobody plays, with Ring at 0
 constexpr double kStill = 1e-3;           // m/s; a medium pluck starts near 1
 constexpr double kFade = 0.012;           // s
+constexpr double kTaken = 1000;           // the cost of a held note's string: more than any stretch
+constexpr double kStuck = 3;              // a note that costs more is worth planning the hand again for
+constexpr double kHandRests = 2;          // s without a pluck or a key down, and the hand goes back to the first fret
 constexpr double kLanding = 0.005;        // s
 constexpr double kUsualPlace = 0.12;      // m from the bridge, where a touch's pull is meant for
 constexpr double kFurthest = 0.56;        // of the string's length from the bridge: no further than past the middle
@@ -67,6 +70,8 @@ void Hands::prepare(double sampleRate) {
   for (int i = 0; i < kOwn; ++i) strings_[i].string = i;
   fade_ = 0;
   count_ = look_ = 0;
+  hand_ = 1;
+  idle_ = 0;
 }
 
 void Hands::swap() {
@@ -91,43 +96,186 @@ void Hands::set(const Settings& s) {
   if (other) swap();
 }
 
-// A place for the note, with its string and fret filled in, or -1.
-int Hands::choose(double pitch) {
-  const GuitarSpec& spec = kGuitars[now_.guitar];
-  const double lowest = now_.keyboard ? kLowestKey : kLowest, highest = now_.keyboard ? kHighestKey : kHighest;
-  if (pitch < lowest - 0.5 || pitch >= highest + 0.5) return -1;
-  // The same note again is the same string again.
-  for (int i = 0; i < kPlaces; ++i)
-    if (strings_[i].id && std::abs(strings_[i].pitch - pitch) < 0.01) return i;
-  const auto fretOn = [&](int string) { return static_cast<int>(std::floor(pitch + 0.5)) - spec.strings[string].midi; };
-  const auto take = [&](int place, int string) {
-    strings_[place].string = string;
-    strings_[place].fret = std::max(0, fretOn(string));       // below the lowest string, as a keyboard: that string, slacker
-    return place;
-  };
-  for (int i = 0; i < kOwn; ++i)                              // the highest string it's on has the lowest fret
-    if (!strings_[i].held && fretOn(i) >= 0 && fretOn(i) <= kFrets) return take(i, i);
-  int best = 0;                                                // the same, whoever has it
-  while (best < kOwn - 1 && fretOn(best) < 0) ++best;
-  if (now_.keyboard) {
-    int oldest = -1;
-    for (int i = kOwn; i < kPlaces; ++i) {
-      if (!strings_[i].id) return take(i, best);
-      if (oldest < 0 || strings_[i].held < strings_[oldest].held || (strings_[i].held == strings_[oldest].held && strings_[i].since < strings_[oldest].since)) oldest = i;
-    }
-    return take(oldest, best);
+int Hands::fretAt(int string, double pitch) const { return fretFor(kGuitars[now_.guitar], string, pitch); }
+
+Hands::Neck Hands::look() const {
+  Neck n;
+  n.hand = hand();
+  for (int i = 0; i < kPlaces; ++i) {
+    const String& s = strings_[i];
+    if (!s.id || s.on < 0) continue;
+    n.at[s.on] = i;
+    n.taken[s.on] = true;
+    n.held[s.on] = s.held;
+    n.fret[s.on] = fretAt(s.on, s.pitch);
+    n.since[s.on] = static_cast<double>(s.since);
   }
-  int oldest = -1;
-  for (int i = 0; i < kOwn; ++i)
-    if (fretOn(i) >= 0 && fretOn(i) <= kFrets && (oldest < 0 || strings_[i].since < strings_[oldest].since)) oldest = i;
-  return oldest < 0 ? -1 : take(oldest, oldest);
+  n.newest = static_cast<double>(order_);
+  return n;
 }
 
-int Hands::play(std::uint32_t id, double pitch, const Pluck& p) {
-  const int place = choose(pitch);
-  if (place < 0) return -1;
+// How unwelcome a note is there. The unit is about a fret of stretching.
+double Hands::cost(const Neck& n, int string, int fret) const {
+  double c = 0.1 * fret;                                                   // low on the neck, all else equal
+  if (n.held[string]) c += kTaken + 1 / (1 + n.newest - n.since[string]);  // if it has to be, the oldest
+  else if (n.taken[string]) c += 0.5;                                      // it would cut off a note that rings
+  if (fret == 0) return c + (now_.position > 1 ? 4 : n.hand >= 4 ? 1.5 : 0);
+  const int away = std::max({0, n.hand - fret, fret - (n.hand + 3)});
+  if (away) c += (now_.position ? 2 : 1) + (now_.position ? 1.0 : 0.5) * away;
+  int lowest = fret, highest = fret;                                       // the fingers already down
+  for (int i = 0; i < kOwn; ++i)
+    if (i != string && n.held[i] && n.fret[i] > 0) { lowest = std::min(lowest, n.fret[i]); highest = std::max(highest, n.fret[i]); }
+  const int reach = highest - lowest;
+  if (reach > 3) c += reach == 4 ? 2 : 8 * (reach - 4);
+  return c;
+}
+
+void Hands::put(Neck& n, int string, int fret, bool stays) {
+  n.taken[string] = true;
+  n.at[string] = -1;
+  n.held[string] = true;
+  n.fret[string] = fret;
+  n.since[string] = ++n.newest;
+  if (fret > 0 && !stays) n.hand = std::clamp(n.hand, std::max(1, fret - 3), fret);
+}
+
+// The cheapest way to place notes[at] and those after it, from low to high.
+void Hands::search(const Note* const* notes, int count, int at, const Neck& n, double soFar, Plan& now, Plan& best, int& budget) const {
+  if (soFar >= best.cost || (budget-- <= 0 && best.cost < 1e29)) return;
+  if (at == count) { best = now; best.cost = soFar; return; }
+  const GuitarSpec& spec = kGuitars[now_.guitar];
+  const Note& note = *notes[at];
+  const int only = note.string >= 0 ? note.string : now_.string;
+  struct { double cost; int string, fret; } open[kOwn];
+  int found = 0;
+  for (const bool any : {false, true}) {                                    // the string asked for, if it has the note
+    for (int i = 0; i < kOwn; ++i) {
+      const int fret = fretFor(spec, i, note.pitch);
+      if (fret < 0 || fret > kFrets || (!any && i != only)) continue;
+      const bool same = n.at[i] >= 0 && std::abs(strings_[n.at[i]].pitch - note.pitch) < 0.01;
+      const double c = same ? 0 : cost(n, i, fret);                         // the same note again is the same string again
+      int k = found++;
+      for (; k > 0 && open[k - 1].cost > c; --k) open[k] = open[k - 1];     // cheapest first
+      open[k] = {c, i, fret};
+    }
+    if (found) break;
+  }
+  for (int k = 0; k < found; ++k) {
+    if (now_.keyboard && open[k].cost >= kTaken) break;
+    now.spot[at] = {open[k].string, open[k].fret, false};
+    Neck next = n;
+    put(next, open[k].string, open[k].fret, now_.position > 0);
+    search(notes, count, at + 1, next, soFar + open[k].cost, now, best, budget);
+  }
+  if (now_.keyboard && (!found || open[0].cost >= kTaken / 2)) {            // a string of its own: a copy of the one it suits best
+    int string = found ? open[0].string : fretFor(spec, 0, note.pitch) > kFrets ? 0 : kOwn - 1;
+    double least = 1e30;
+    Neck idle = n;
+    for (bool& h : idle.held) h = false;
+    for (int k = 0; k < found; ++k) if (const double c = cost(idle, open[k].string, open[k].fret); c < least) { least = c; string = open[k].string; }
+    now.spot[at] = {string, std::max(0, fretFor(spec, string, note.pitch)), true};     // below the lowest string: that one, slacker
+    search(notes, count, at + 1, n, soFar + kTaken / 2, now, best, budget);
+  }
+}
+
+int Hands::spare() const {
+  int oldest = kOwn;
+  for (int i = kOwn; i < kPlaces; ++i) {
+    const String &s = strings_[i], &o = strings_[oldest];
+    if (!s.id) return i;
+    if (s.held < o.held || (s.held == o.held && s.since < o.since)) oldest = i;
+  }
+  return oldest;
+}
+
+void Hands::play(Note* notes, int count) {
+  const double lowest = now_.keyboard ? kLowestKey : kLowest, highest = now_.keyboard ? kHighestKey : kHighest;
+  const Note* order[16];
+  int n = 0;
+  for (int i = 0; i < std::min(count, 16); ++i) {
+    notes[i].place = -1;
+    if (notes[i].pitch < lowest - 0.5 || notes[i].pitch >= highest + 0.5) continue;
+    int k = n++;
+    for (; k > 0 && order[k - 1]->pitch > notes[i].pitch; --k) order[k] = order[k - 1];
+    order[k] = &notes[i];
+  }
+  Plan now, best;
+  int budget = 3000;                                                       // steps: a six-note chord takes some hundreds
+  search(order, n, 0, look(), 0, now, best, budget);
+  if (n == 1 && count == 1 && best.cost > kStuck && again(notes[0], best.cost)) return;
+  for (int i = 0; i < std::min(count, 16); ++i)                            // plucked in the order they came
+    for (int k = 0; k < n; ++k)
+      if (order[k] == &notes[i] && best.spot[k].string >= 0) pluck(notes[i], best.spot[k]);
+}
+
+// Plans the hand again for the keys that are down and this note. False if that is no better.
+bool Hands::again(Note& note, double stuck) {
+  if (note.string >= 0 || now_.string >= 0) return false;
+  Neck empty = look();
+  Note down[kOwn];
+  int slot[kOwn], count = 0;
+  double before = stuck;
+  {
+    Neck so = empty;                                                       // what the hand as it is costs
+    for (int i = 0; i < kOwn; ++i) if (so.held[i]) so.taken[i] = so.held[i] = false;
+    for (int i = kOwn - 1; i >= 0; --i) {                                  // from low to high, as the search does
+      if (!empty.held[i]) continue;
+      before += cost(so, i, empty.fret[i]);
+      put(so, i, empty.fret[i], now_.position > 0);
+      slot[count] = empty.at[i];
+      down[count++] = Note{1, strings_[empty.at[i]].pitch, {}};
+    }
+  }
+  if (count == 0 || count == kOwn) return false;
+  for (int i = 0; i < kOwn; ++i) { empty.at[i] = -1; if (empty.held[i]) empty.taken[i] = empty.held[i] = false; }
+  const Note* order[kOwn];
+  for (int i = 0; i <= count; ++i) {
+    const Note* n = i < count ? &down[i] : &note;
+    int k = i;
+    for (; k > 0 && order[k - 1]->pitch > n->pitch; --k) order[k] = order[k - 1];
+    order[k] = n;
+  }
+  Plan now, best;
+  int budget = 3000;
+  search(order, count + 1, 0, empty, 0, now, best, budget);
+  if (best.cost >= kTaken / 2 || best.cost >= before) return false;
+  int moved[kPlaces];
+  for (int& m : moved) m = -1;
+  Spot mine;
+  for (int k = 0; k <= count; ++k) {
+    if (order[k] == &note) { mine = best.spot[k]; continue; }
+    moved[slot[order[k] - down]] = best.spot[k].string;
+  }
+  for (int i = 0; i < kPlaces; ++i) {
+    String& s = strings_[i];
+    if (!s.id) continue;
+    if (moved[i] >= 0) s.on = moved[i];
+    else if (s.on >= 0)                                                    // a ringing note whose string a held one counts as now
+      for (const int m : moved) if (m == s.on) { s.on = -1; s.hushed = true; break; }
+  }
+  pluck(note, mine);
+  return true;
+}
+
+void Hands::pluck(Note& n, const Spot& spot) {
+  const double pitch = n.pitch;
+  const Pluck& p = n.pluck;
+  int place = -1;
+  for (int i = 0; i < kPlaces; ++i) {
+    String& s = strings_[i];
+    if (!s.id || s.on != (spot.spare ? -1 : spot.string)) continue;
+    if (std::abs(s.pitch - pitch) < 0.01) place = i;                       // the same note again, where it is ringing
+    else if (!spot.spare && i != spot.string) { s.on = -1; s.held = false; s.hushed = true; }   // its string is needed
+  }
+  if (place < 0) place = !spot.spare && (!strings_[spot.string].id || strings_[spot.string].on == spot.string) ? spot.string : spare();
+  n.place = place;
   String& s = strings_[place];
-  s.id = id;
+  s.string = spot.string;
+  s.fret = spot.fret;
+  s.on = spot.spare ? -1 : spot.string;
+  if (s.fret > 0) hand_ = std::clamp(hand_, std::max(1, s.fret - 3), s.fret);
+  idle_ = 0;
+  s.id = n.id;
   s.held = true;
   s.hushed = false;
   for (String& other : strings_) if (!other.id) other.hushed = false;       // idle strings may ring along again
@@ -156,7 +304,6 @@ int Hands::play(std::uint32_t id, double pitch, const Pluck& p) {
     q.gain *= std::sin(p.angle * kRadian) / std::sin(q.angle * kRadian);      // the bridge hears the up-and-down part: how it dies away changes, not how loud it is
   }
   g.pluck(place, q);
-  return place;
 }
 
 void Hands::letGo(int place, std::uint32_t id) {
@@ -168,7 +315,7 @@ void Hands::rest(int place) {
   String& s = strings_[place];
   Guitar<float>& g = guitars_[playing_];
   if (place < kOwn) {
-    if (s.fret || s.pitch != kGuitars[now_.guitar].strings[place].midi) g.fret(place, place, 0, kGuitars[now_.guitar].strings[place].midi);
+    if (s.string != place || s.fret || s.pitch != kGuitars[now_.guitar].strings[place].midi) g.fret(place, place, 0, kGuitars[now_.guitar].strings[place].midi);
     const double soon = s.soon, loss = s.loss;
     const bool hushed = s.hushed;
     s = {};
@@ -202,6 +349,9 @@ void Hands::render(float* out, int frames) {
     if (std::abs(want - soon) + std::abs(want - loss) < 0.01 * (want + 1)) soon = loss = want;
     g.damp(i, loss);
   }
+
+  idle_ = held ? 0 : idle_ + frames / rate_;
+  if (idle_ > kHandRests) hand_ = 1;
 
   count_ += frames;
   if (count_ >= 256) {
