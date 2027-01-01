@@ -15,6 +15,12 @@ constexpr double kTaken = 1000;           // the cost of a held note's string: m
 constexpr double kStuck = 3;              // a note that costs more is worth planning the hand again for
 constexpr double kHandRests = 2;          // s without a pluck or a key down, and the hand goes back to the first fret
 constexpr double kLanding = 0.005;        // s
+constexpr double kTogether = 0.03;         // s: keys closer than this are a chord, not a slur
+constexpr int kMostBeside = 2;             // other notes held while one is slurred: with more it is a chord being changed
+constexpr double kHammerReach = 5.5, kSlideReach = 12.5;     // semitones
+constexpr double kComesBack = 0.02;        // s: two keys let go this close together were let go at once
+constexpr double kTap = 0.25, kPullOff = 0.25;               // of the pull a pluck as hard would have
+constexpr double kGoesBack = 0.01;         // s: a bent string that was let go, following the wheel back
 constexpr double kUsualPlace = 0.12;      // m from the bridge, where a touch's pull is meant for
 constexpr double kFurthest = 0.56;        // of the string's length from the bridge: no further than past the middle
 // The fret a pitch would be at: below the open string it is that string, slacker, and counts below 0.
@@ -199,6 +205,10 @@ void Hands::play(Note* notes, int count) {
     for (; k > 0 && order[k - 1]->pitch > notes[i].pitch; --k) order[k] = order[k - 1];
     order[k] = &notes[i];
   }
+  if (count == 1 && n == 1 && notes[0].slur && slur(notes[0])) {
+    for (int i = 0; i < kPlaces; ++i) if (strings_[i].id == notes[0].id) notes[0].place = i;
+    return;
+  }
   Plan now, best;
   int budget = 3000;                                                       // steps: a six-note chord takes some hundreds
   search(order, n, 0, look(), 0, now, best, budget);
@@ -265,7 +275,7 @@ void Hands::pluck(Note& n, const Spot& spot) {
     String& s = strings_[i];
     if (!s.id || s.on != (spot.spare ? -1 : spot.string)) continue;
     if (std::abs(s.pitch - pitch) < 0.01) place = i;                       // the same note again, where it is ringing
-    else if (!spot.spare && i != spot.string) { s.on = -1; s.held = false; s.hushed = true; }   // its string is needed
+    else if (!spot.spare && i != spot.string) { s.on = -1; s.held = false; s.hushed = true; s.waiting = 0; }   // its string is needed
   }
   if (place < 0) place = !spot.spare && (!strings_[spot.string].id || strings_[spot.string].on == spot.string) ? spot.string : spare();
   n.place = place;
@@ -281,9 +291,16 @@ void Hands::pluck(Note& n, const Spot& spot) {
   for (String& other : strings_) if (!other.id) other.hushed = false;       // idle strings may ring along again
   s.since = ++order_;
   s.pitch = pitch;
+  s.age = 0;
+  s.bend = s.want = n.bend;
+  s.waiting = 0;
+  s.left = false;
+  s.now = s.fret;
+  s.slid = 1;
+  s.last = p;
   s.soon = s.loss = 0;
   Guitar<float>& g = guitars_[playing_];
-  g.fret(place, s.string, s.fret, pitch);
+  g.fret(place, s.string, s.fret, pitch + s.bend);
   // The fingers pull about as hard wherever they are, and near the bridge that moves the string less far.
   const double length = kGuitars[now_.guitar].length / std::exp2(s.fret / 12.0), most = kFurthest * length;
   const double wander = now_.vary > 0 ? std::exp(now_.vary * kVaryPlace * chance(order_, 0)) : 1;
@@ -292,9 +309,7 @@ void Hands::pluck(Note& n, const Spot& spot) {
   q.pull *= here * (length - here) / (usual * (length - usual));
   q.place = here;
   if (now_.even > 0) {
-    const int at = std::clamp(fretFor(kGuitars[now_.guitar], s.string, pitch), kEvenLowest, kEvenHighest) - kEvenLowest, k = p.hardness < 0.5 ? 0 : 1;
-    const double soft = kEven[now_.guitar][k][s.string][at], hard = kEven[now_.guitar][k + 1][s.string][at];
-    q.gain *= std::pow(10.0, now_.even * (soft + (hard - soft) * (2 * p.hardness - k)) / 20);
+    q.gain *= evened(s.string, pitch, p.hardness);
     q.touchDb += now_.even * evenShelf(kGuitars[now_.guitar], s.string);
   }
   if (now_.vary > 0) {
@@ -304,6 +319,84 @@ void Hands::pluck(Note& n, const Spot& spot) {
     q.gain *= std::sin(p.angle * kRadian) / std::sin(q.angle * kRadian);      // the bridge hears the up-and-down part: how it dies away changes, not how loud it is
   }
   g.pluck(place, q);
+}
+
+double Hands::evened(int string, double pitch, double hardness) const {
+  const int at = std::clamp(fretFor(kGuitars[now_.guitar], string, pitch), kEvenLowest, kEvenHighest) - kEvenLowest, k = hardness < 0.5 ? 0 : 1;
+  const double soft = kEven[now_.guitar][k][string][at], hard = kEven[now_.guitar][k + 1][string][at];
+  return std::pow(10.0, now_.even * (soft + (hard - soft) * (2 * hardness - k)) / 20);
+}
+
+bool Hands::waits(int place, std::uint32_t id) const {
+  const String& s = strings_[place];
+  for (int i = 0; i < s.waiting; ++i) if (s.behind[i].id == id) return true;
+  return false;
+}
+
+// A new key slurs from the last one still down, if its string has the note near enough, and neither is part of a chord.
+bool Hands::slur(const Note& n) {
+  if (now_.slurs == Slurs::Off) return false;
+  int place = -1, held = 0;
+  for (int i = 0; i < kPlaces; ++i) {
+    const String& s = strings_[i];
+    if (s.id && s.age < kTogether) return false;
+    if (!s.id || !s.held) continue;
+    ++held;
+    if (place < 0 || s.since > strings_[place].since) place = i;
+  }
+  if (place < 0 || held - 1 > kMostBeside) return false;
+  String& s = strings_[place];
+  if (s.on >= 0 && s.on != s.string) return false;                         // the hand was planned again: it only counts as there
+  const int only = n.string >= 0 ? n.string : now_.string, fret = fretFor(kGuitars[now_.guitar], s.string, n.pitch);
+  const double apart = std::abs(n.pitch - s.pitch);
+  if ((only >= 0 && only != s.string) || fret < 0 || fret > kFrets || fret == s.now || apart < 0.5) return false;
+  if (apart > (now_.slurs == Slurs::Slide && fret > 0 && s.now > 0 ? kSlideReach : kHammerReach)) return false;
+  if (!s.left) {
+    if (s.waiting == 4) { for (int i = 1; i < 4; ++i) s.behind[i - 1] = s.behind[i]; --s.waiting; }
+    s.behind[s.waiting++] = {s.id, s.pitch};
+  }
+  s.left = false;
+  s.id = n.id;
+  s.since = ++order_;
+  s.last = n.pluck;
+  s.bend = s.want = n.bend;
+  move(place, n.pitch);
+  return true;
+}
+
+void Hands::move(int place, double pitch) {
+  String& s = strings_[place];
+  Guitar<float>& g = guitars_[playing_];
+  const int fret = std::clamp(fretFor(kGuitars[now_.guitar], s.string, pitch), 0, kFrets), before = s.now;
+  s.pitch = pitch;
+  s.fret = fret;
+  s.age = 0;
+  if (fret > 0) hand_ = std::clamp(hand_, std::max(1, fret - 3), fret);
+  idle_ = 0;
+  if (now_.slurs == Slurs::Slide && fret > 0 && before > 0) {
+    s.from = before;
+    s.slid = 0;
+    return;
+  }
+  s.slid = 1;
+  s.now = fret;
+  Slur how;
+  how.gain = s.last.gain * std::pow(10.0, now_.slurDb / 20) * (now_.even > 0 ? evened(s.string, pitch, s.last.hardness) : 1);
+  Pluck finger = s.last;
+  if (fret > before) {
+    how.height = kTap * s.last.pull;
+    how.time = 0.00025 - 0.00013 * s.last.hardness;
+  } else {
+    finger.pull = kPullOff * s.last.pull;
+    finger.halfWidth = 0.003;
+    how.pull = &finger;
+  }
+  finger.gain = 1;
+  g.slur(place, fret, pitch + s.bend, how);
+}
+
+void Hands::bend(int place, std::uint32_t id, double semitones) {
+  if (place >= 0 && strings_[place].id == id && strings_[place].held) strings_[place].want = semitones;
 }
 
 int Hands::fill(const int* notes, int count, int* added) const {
@@ -375,7 +468,19 @@ int Hands::fill(const int* notes, int count, int* added) const {
 }
 
 void Hands::letGo(int place, std::uint32_t id) {
-  if (sounds(place, id)) strings_[place].held = false;
+  if (!sounds(place, id)) return;
+  String& s = strings_[place];
+  if (s.id != id) {                                                        // one that waited
+    int k = 0;
+    for (int i = 0; i < s.waiting; ++i) if (s.behind[i].id != id) s.behind[k++] = s.behind[i];
+    s.waiting = k;
+  } else if (s.waiting) {
+    if (!s.left) { s.left = true; s.leftFor = 0; }
+    return;
+  } else {
+    s.held = false;
+  }
+  if (s.left && !s.waiting) s.left = s.held = false;
 }
 
 // A string that is still again, about 90 dB down: open once more, or off the bridge. Its note is over, even if its key or the pedal is down.
@@ -383,7 +488,7 @@ void Hands::rest(int place) {
   String& s = strings_[place];
   Guitar<float>& g = guitars_[playing_];
   if (place < kOwn) {
-    if (s.string != place || s.fret || s.pitch != kGuitars[now_.guitar].strings[place].midi) g.fret(place, place, 0, kGuitars[now_.guitar].strings[place].midi);
+    if (s.string != place || s.fret || s.bend != 0 || s.pitch != kGuitars[now_.guitar].strings[place].midi) g.fret(place, place, 0, kGuitars[now_.guitar].strings[place].midi);
     const double soon = s.soon, loss = s.loss;
     const bool hushed = s.hushed;
     s = {};
@@ -416,6 +521,28 @@ void Hands::render(float* out, int frames) {
     loss += (soon - loss) * near;
     if (std::abs(want - soon) + std::abs(want - loss) < 0.01 * (want + 1)) soon = loss = want;
     g.damp(i, loss);
+  }
+
+  const double back = 1 - std::exp(-frames / (kGoesBack * rate_));
+  for (int i = 0; i < kPlaces; ++i) {                                      // the left hand
+    String& s = strings_[i];
+    s.age += frames / rate_;
+    if (!s.id) continue;
+    if (s.left && (s.leftFor += frames / rate_) >= kComesBack && s.waiting) {
+      const String::Behind b = s.behind[--s.waiting];
+      s.left = false;
+      s.id = b.id;
+      move(i, b.pitch);
+    }
+    if (s.slid < 1) {                                                      // a fretted string changes note at each fret it is slid over
+      s.slid = std::min(1.0, s.slid + frames / (rate_ * std::max(0.005, now_.slide)));
+      const int at = s.from + static_cast<int>(std::lround((s.fret - s.from) * s.slid * s.slid * (3 - 2 * s.slid)));
+      if (at != s.now) { s.now = at; g.slur(i, at, s.pitch - (s.fret - at) + s.bend, {}); }
+    }
+    double bent = s.want;
+    if (!s.held) bent = std::abs(now_.wheel) < std::abs(s.bend) ? s.bend + (now_.wheel - s.bend) * back : s.bend;
+    if (std::abs(bent) < 1e-4) bent = 0;
+    if (bent != s.bend) { s.bend = bent; g.bend(i, s.pitch - (s.fret - s.now) + bent); }
   }
 
   idle_ = held ? 0 : idle_ + frames / rate_;

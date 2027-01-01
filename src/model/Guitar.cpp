@@ -89,18 +89,14 @@ template <class R>
 int Guitar<R>::slopesOf(const Slot& s) { return std::min(s.modes, static_cast<int>(kSlopeTopHz / s.pitchHz)); }
 
 template <class R>
-void Guitar<R>::fret(int place, int string, int fret, double pitch) {
-  Slot& s = slots_[place];
-  const StringSpec& spec = spec_->strings[string];
-  s.string = string;
+void Guitar<R>::tune(Slot& s, int fret, double pitch) {
+  const StringSpec& spec = spec_->strings[s.string];
   s.fret = fret;
   s.pitchHz = 440 * std::exp2((pitch - 69) / 12);
   s.length = spec_->length / std::exp2(fret / 12.0);
   s.mass = spec.massPerLength * s.length;
   s.tension = spec.massPerLength * 4 * s.length * s.pitchHz * s.pitchHz;
   s.stiffness = spec.stiffness * std::exp2(fret / 6.0);
-  s.core = spec.coreStiffness;
-  s.rubbing = 0;
   const double top = std::min(kHighestPartialHz, 0.45 * rate_);
   int n = 0;
   while (n < kMaxModes) {
@@ -118,24 +114,142 @@ void Guitar<R>::fret(int place, int string, int fret, double pitch) {
   s.modes = n;
   for (; n & 3; ++n) { s.b[n] = s.e[n] = 0; s.loss[n] = 1; s.share[n] = 0; }
   s.slopes = slopesOf(s);
-  for (int p = 0; p < 2; ++p) {
-    for (int i = 0; i < n; ++i) s.q[p][i] = s.v[p][i] = s.h[p][i] = 0;
-    for (int i = 0; i < kMaxModes + kPad; ++i) s.along[p][i] = 0;
-    s.force[p] = 0;
-  }
   const double wave = std::sqrt(spec.coreStiffness / spec.massPerLength) / (2 * s.length);
   for (int k = 0; k < kLags; ++k) {
     const double hz = std::min(wave * (k + 1), 0.45 * rate_);
     const Resonance r(hz, kPi * hz / kLengthwiseQ, h_);
     s.ua[k] = static_cast<R>(r.a());
     s.ub[k] = static_cast<R>(2 * r.b4);
-    s.u[k] = s.uv[k] = 0;
   }
+}
+
+template <class R>
+void Guitar<R>::fret(int place, int string, int fret, double pitch) {
+  Slot& s = slots_[place];
+  s.string = string;
+  s.core = spec_->strings[string].coreStiffness;
+  s.rubbing = 0;
+  tune(s, fret, pitch);
+  for (int p = 0; p < 2; ++p) {
+    for (int i = 0; i < kMaxModes; ++i) s.q[p][i] = s.v[p][i] = s.h[p][i] = 0;
+    for (int i = 0; i < kMaxModes + kPad; ++i) s.along[p][i] = 0;
+    s.force[p] = 0;
+  }
+  for (int k = 0; k < kLags; ++k) s.u[k] = s.uv[k] = 0;
   pull_ -= s.slope;
   s.slope = 0;
   s.stretching = false;
   if (place >= places_) places_ = place + 1;
   losses(s);
+}
+
+// The string keeps its length, so its modes keep their shapes, and their motion with them.
+template <class R>
+void Guitar<R>::bend(int place, double pitch) {
+  Slot& s = slots_[place];
+  const double hz = 440 * std::exp2((pitch - 69) / 12);
+  if (s.modes == 0 || hz == s.pitchHz) return;
+  const StringSpec& spec = spec_->strings[s.string];
+  const double stiffness = spec.stiffness * std::exp2(s.fret / 6.0), top = 0.48 * rate_, tighter = hz / s.pitchHz;
+  s.stiffness *= 1 / (tighter * tighter);                     // against the tension
+  if (s.stiffness > 4 * stiffness) s.stiffness = 4 * stiffness;
+  s.pitchHz = hz;
+  s.tension = spec.massPerLength * 4 * s.length * hz * hz;
+  for (int n = 0; n < s.modes; ++n) {
+    const double k = n + 1, bend = s.stiffness * k * k, w = 2 * kPi * std::min(top, k * hz * std::sqrt(1 + bend));
+    const double eta = (spec.lossFriction + spec.lossAir / w + bend * spec.lossBending) / (1 + bend);
+    const Resonance r(w / (2 * kPi), w * eta / 2, h_);
+    s.b[n] = static_cast<R>(2 * r.b4);
+    s.loss[n] = 1 + r.s2 + r.b4;
+  }
+  if (!asleep_) losses(s); else unsettled_ = true;
+}
+
+// The new length's modes, from the old one's. Seen from the bridge, x = 0, the string is y(x) = w (1 - x / L) plus the sum of
+// Q_k sin(k pi x / L), and the same for its speed.
+//
+// Shorter, L': the finger holds y(L') from now on, so the line from the bridge to there is taken off. What is left,
+// Q_k (sin(k' pi s) - s sin(k' pi)) with s = x / L' and k' = k L' / L, is a sum of the new modes with
+//     Q'_n = 2 (-1)^n sin(k' pi) / pi  k'^2 / (n (k'^2 - n^2)) Q_k.
+// Longer: the string beyond the old fret was at rest. With r = L / L' and n' = n r,
+//     Q'_n = 2 r (-1)^k sin(n' pi) / pi  k / (n'^2 - k^2) Q_k,
+// and the line from the bridge had a corner where the finger was: -2 w sin(n pi r) / (r n^2 pi^2).
+template <class R>
+void Guitar<R>::slur(int place, int fret, double pitch, const Slur& how) {
+  Slot& s = slots_[place];
+  if (s.modes == 0) return;
+  const double before = s.length, mass = s.mass;
+  const int had = s.modes;
+  double old[4][kMaxModes];                                   // displacement up and across, speed up and across
+  for (int k = 0; k < had; ++k) {
+    const double unit = (k + 1) * kPi * h_ / (2 * mass);
+    for (int p = 0; p < 2; ++p) { old[p][k] = static_cast<double>(s.q[p][k]) * unit * h_; old[2 + p][k] = static_cast<double>(s.v[p][k]) * unit; }
+  }
+  if (asleep_) for (auto& row : old) for (double& x : row) x = 0;
+  asleep_ = false;
+  tune(s, fret, pitch);
+  const double bridge[4] = {w_[0], w_[1], v_[0], v_[1]};
+  const bool same = std::abs(s.length - before) < 1e-9, shorter = s.length < before;
+  const double r = shorter ? s.length / before : before / s.length;
+  double wave[kMaxModes], square[kMaxModes];                  // of the old modes if shorter, of the new ones if longer
+  for (int i = 0; i < kMaxModes; ++i) { const double x = (i + 1) * r; wave[i] = std::sin(x * kPi); square[i] = x * x; }
+  for (int n = 0; n < kMaxModes; ++n) {
+    double now[4] = {};
+    if (n < s.modes) {
+      const double N = n + 1, sign = (n & 1) ? 1 : -1;        // (-1)^N
+      if (same) { if (n < had) for (int i = 0; i < 4; ++i) now[i] = old[i][n]; }
+      else if (shorter) {
+        for (int k = 0; k < had; ++k) {
+          const double gap = square[k] - N * N;
+          const double c = std::abs(gap) < 1e-7 ? 1 : 2 * sign * wave[k] / kPi * square[k] / (N * gap);
+          for (int i = 0; i < 4; ++i) now[i] += c * old[i][k];
+        }
+      } else {
+        for (int k = 0; k < had; ++k) {
+          const double K = k + 1, gap = square[n] - K * K;
+          const double c = std::abs(gap) < 1e-7 ? r : 2 * r * ((k & 1) ? 1 : -1) * wave[n] / kPi * K / gap;
+          for (int i = 0; i < 4; ++i) now[i] += c * old[i][k];
+        }
+        for (int i = 0; i < 4; ++i) now[i] -= 2 * bridge[i] * wave[n] / (r * N * N * kPi * kPi);
+      }
+    }
+    const double unit = (n + 1) * kPi * h_ / (2 * s.mass);
+    for (int p = 0; p < 2; ++p) {
+      s.q[p][n] = static_cast<R>(now[p] / (unit * h_));
+      s.v[p][n] = static_cast<R>(now[2 + p] / unit);
+      if (n >= s.modes) s.h[p][n] = 0;
+    }
+  }
+  if (how.height > 0) {                                       // the line it is tapped down from, as the same sum
+    double touch = 0;
+    const double level = how.gain * balance(s, touch), range = std::log(kTouchHighHz / kTouchLowHz);
+    for (int n = 0; n < s.modes; ++n) {
+      const double N = n + 1, hz = N * s.pitchHz * std::sqrt(1 + s.stiffness * N * N), w = 2 * kPi * hz * how.time;
+      const double high = std::clamp(std::log(hz / kTouchLowHz) / range, 0.0, 1.0);
+      const double y = how.height * level * 2 * ((n & 1) ? -1 : 1) / (N * kPi) * std::exp(-w * w / 2 + touch * high * std::log(10.0) / 20);
+      s.q[0][n] += static_cast<R>(y * 2 * s.mass / (N * kPi * h_ * h_));
+    }
+  }
+  losses(s);
+  if (how.pull) {
+    Pluck p = *how.pull;
+    p.place = before;
+    p.gain *= how.gain;
+    pluck(s, p, true);
+  } else {
+    restretch(s);
+  }
+}
+
+template <class R>
+double Guitar<R>::shapeAt(int place, double x, bool across, bool speed) const {
+  const Slot& s = slots_[place];
+  double y = (speed ? v_ : w_)[across] * (1 - x / s.length);
+  for (int k = 0; k < s.modes; ++k) {
+    const double unit = (k + 1) * kPi * h_ / (2 * s.mass);
+    y += std::sin((k + 1) * kPi * x / s.length) * unit * (speed ? static_cast<double>(s.v[across][k]) : static_cast<double>(s.q[across][k]) * h_);
+  }
+  return y;
 }
 
 template <class R>
@@ -216,22 +330,42 @@ void Guitar<R>::settleBridge() {
   unsettled_ = false;
 }
 
+// The string's own level, and its shelf added to `touchDb`.
+template <class R>
+double Guitar<R>::balance(const Slot& s, double& touchDb) const {
+  const StringSpec& spec = spec_->strings[s.string];
+  touchDb += spec.shelfDb + (s.fret ? 0 : spec_->openShelfDb);
+  return std::pow(10.0, (spec.levelDb + (s.fret ? 0 : spec_->openLevelDb)) / 20);
+}
+
+// Starts the stretching afresh from the string's shape now: its slope's series, and the wave along it standing still.
+template <class R>
+void Guitar<R>::restretch(Slot& s) {
+  pull_ -= s.slope;
+  s.slope = 0;
+  if (!(stretch_ > 0)) return;
+  s.stretching = true;
+  s.slopes = slopesOf(s);
+  for (int p = 0; p < 2; ++p) for (int i = 0; i < kMaxModes + kPad; ++i) s.along[p][i] = 0;
+  for (int k = 0; k < kLags; ++k) s.u[k] = s.uv[k] = 0;
+  const double square = lengthwise(s, true);          // finds the slope's series; the wave itself stands still while pulled
+  for (int k = 0; k < kLags; ++k) { s.u[k] = -s.along[0][kMaxModes + k]; s.uv[k] = 0; }
+  s.slope = s.core * square / 4;
+  pull_ += s.slope;
+}
+
 // The string's shape when pulled aside, as its modes' share of the pull, and the pull in newtons.
 template <class R>
 void Guitar<R>::shape(const Slot& s, const Pluck& p, double* g, double& force) const {
-  const StringSpec& spec = spec_->strings[s.string];
   const double beta = std::clamp(p.place / s.length, 0.01, 0.99), wide = kPi / s.length * p.halfWidth;
-  double touch = p.touchDb, level = 0;
-  if (p.balance) {
-    touch += spec.shelfDb + (s.fret ? 0 : spec_->openShelfDb);
-    level = spec.levelDb + (s.fret ? 0 : spec_->openLevelDb);
-  }
+  double touch = p.touchDb;
+  const double level = p.balance ? balance(s, touch) : 1;
   const double range = std::log(kTouchHighHz / kTouchLowHz);
   for (int n = 0; n < s.modes; ++n) {
     const double k = n + 1, hz = k * s.pitchHz * std::sqrt(1 + s.stiffness * k * k), high = std::clamp(std::log(hz / kTouchLowHz) / range, 0.0, 1.0);
     g[n] = std::sin(k * kPi * (1 - beta)) * std::exp(-(k * wide) * (k * wide) + touch * high * std::log(10.0) / 20);
   }
-  force = std::max(p.gain, 0.0) * p.pull * s.tension / (beta * (1 - beta)) * std::pow(10.0, level / 20);
+  force = std::max(p.gain, 0.0) * p.pull * s.tension / (beta * (1 - beta)) * level;
 }
 
 // Pulling a string aside slowly and letting go leaves everything where it stood while pulled: so add that standing shape
@@ -240,32 +374,27 @@ void Guitar<R>::shape(const Slot& s, const Pluck& p, double* g, double& force) c
 template <class R>
 void Guitar<R>::pluck(int place, const Pluck& p) {
   Slot& s = slots_[place];
-  if (s.modes == 0) return;
+  if (s.modes) pluck(s, p, false);
+}
+
+// With `add`, on top of the motion it has.
+template <class R>
+void Guitar<R>::pluck(Slot& s, const Pluck& p, bool add) {
   double g[kMaxModes], force;
-  s.core = spec_->strings[s.string].coreStiffness / std::max(p.gain, 1e-3);   // the stretching goes with the square of the swing: keep its share
+  if (!add) s.core = spec_->strings[s.string].coreStiffness / std::max(p.gain, 1e-3);   // the stretching goes with the square of the swing: keep its share
   shape(s, p, g, force);
   const double angle = p.angle * kPi / 180, part[2] = {force * std::sin(angle), force * std::cos(angle)};
   for (int i = 0; i < 2; ++i)
     for (int n = 0; n < s.modes; ++n) {
-      s.q[i][n] = static_cast<R>(s.c(n + 1) * 2 / (h_ * h_) * g[n] * part[i] / (s.mass / 2 * (2 * static_cast<double>(s.b[n]) / (h_ * h_))));
-      s.v[i][n] = 0;
+      const R pulled = static_cast<R>(s.c(n + 1) * 2 / (h_ * h_) * g[n] * part[i] / (s.mass / 2 * (2 * static_cast<double>(s.b[n]) / (h_ * h_))));
+      s.q[i][n] = add ? s.q[i][n] + pulled : pulled;
+      if (!add) s.v[i][n] = 0;
     }
   asleep_ = false;
-  s.rubbing = 0;
+  if (!add) s.rubbing = 0;
   losses(s);
-  pull_ -= s.slope;
-  s.slope = 0;
-  double f[2] = {};
-  if (stretch_ > 0) {
-    s.stretching = true;
-    s.slopes = slopesOf(s);
-    for (int k = 0; k < kLags; ++k) s.u[k] = s.uv[k] = 0;
-    const double square = lengthwise(s, true);          // finds the slope's series; the wave itself stands still while pulled
-    for (int k = 0; k < kLags; ++k) { s.u[k] = -s.along[0][kMaxModes + k]; s.uv[k] = 0; }
-    s.slope = s.core * square / 4;
-    f[0] = stretch_ * s.slope;
-    pull_ += s.slope;
-  }
+  restretch(s);
+  double f[2] = {add ? 0 : stretch_ * s.slope, 0};
   const double x = 1 - std::clamp(p.place / s.length, 0.01, 0.99);
   f[0] += part[0] * x;
   f[1] += part[1] * x;

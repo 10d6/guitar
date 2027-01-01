@@ -81,6 +81,38 @@
         {
           "param": "left.channels",
           "info": "For guitar controllers and for writing parts by string: a note on MIDI channel 1 is played on the first string (high E), on channel 2 on the second, and so on to 6. Other channels are as usual."
+        },
+        {
+          "param": "left.slur",
+          "info": "What happens when you press a key while the last one is still down. Off: it is plucked. Hammer: if it is close enough on the same string, a finger taps it on (up, to 5 semitones) or pulls off to it (down), with no pluck. Let go of the second key and the first comes back, so you can trill. Slide: the finger stays down and slides there, up to an octave. Chords and strums are always plucked. The keys G0, G#0 and A0 switch it."
+        },
+        {
+          "param": "left.slurlevel",
+          "info": "How strongly fingers tap and pull off, against a plucked note as hard."
+        },
+        {
+          "param": "left.slide",
+          "info": "How long a slide takes, whatever its distance. The pitch goes in steps, fret by fret, as on a real neck."
+        }
+      ]
+    },
+    {
+      "title": "Vibrato",
+      "controls": [
+        {
+          "param": "vibrato.wheel",
+          "info": "How far the mod wheel, all the way up, makes the pitch swing, from end to end. On acoustic guitar solos most vibrato is 10 to 50 cents, about 5 times a second. Nylon swings both ways, steel only upwards, as the fingers do it."
+        },
+        {
+          "param": "vibrato.depth",
+          "info": "Vibrato on every held note, without the wheel, once it has sounded for Delay."
+        },
+        {
+          "param": "vibrato.delay"
+        },
+        {
+          "param": "vibrato.rate",
+          "info": "Swings per second."
         }
       ]
     },
@@ -187,6 +219,27 @@
         "is": false
       },
       "why": "With String per Channel you choose every string."
+    },
+    "left.slurlevel": {
+      "when": {
+        "param": "left.slur",
+        "isNot": "Off"
+      },
+      "why": "Nothing is slurred while Slurs is Off."
+    },
+    "left.slide": {
+      "when": {
+        "param": "left.slur",
+        "is": "Slide"
+      },
+      "why": "Only Slurs: Slide slides."
+    },
+    "vibrato.delay": {
+      "when": {
+        "param": "vibrato.depth",
+        "above": 0
+      },
+      "why": "Only for Always."
     }
   }
 }

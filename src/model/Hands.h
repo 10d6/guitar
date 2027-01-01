@@ -30,6 +30,8 @@ void brighten(Pluck& p, int guitar, double db);
 // What evens out a string's tone against its neighbours', in dB on the touch.
 double evenShelf(const GuitarSpec& spec, int string);
 
+enum class Slurs { Off, Hammer, Slide };   // Hammer: a finger lands or pulls off; Slide: it stays down and moves, where it can
+
 enum class KeyUp { Ring, Lift, Stop };   // the string rings on; a fretted one stops, as the finger comes off, and an open one rings; it stops
 
 class Hands {
@@ -46,6 +48,10 @@ class Hands {
     double vary = 0;           // 0 to 1: how much one pluck differs from the next
     int position = 0;          // the fret the first finger stays at; 0: the hand goes where the notes are
     int string = -1;           // every note on this string, if it has it: 0 (the highest) to 5; -1: wherever fits
+    Slurs slurs = Slurs::Off;  // what a key does that goes down while the last one is held, near enough for the same string
+    double slide = 0.12;       // s a slide takes
+    double slurDb = 0;         // how hard fingers land and pull off
+    double wheel = 0;          // semitones: where the pitch wheel is, for strings that were let go bent
   };
   static constexpr double kLowest = 40, kHighest = 83;                     // E2 to B5, a guitar's
   static constexpr double kLowestKey = 28, kHighestKey = 96;               // E1 to C7, as a keyboard
@@ -55,14 +61,17 @@ class Hands {
 
   // A note to pluck: a MIDI pitch, and the string it must be on (-1: any; one that hasn't got it is passed over). `id` is never
   // 0. `place` becomes its string's place, or -1 if this guitar hasn't got the note.
-  struct Note { std::uint32_t id; double pitch; Pluck pluck; int string = -1; int place = -1; };
+  struct Note { std::uint32_t id; double pitch; Pluck pluck; int string = -1; int place = -1; double bend = 0; bool slur = false; };
   void play(Note* notes, int count);    // notes that start together: 16 at most
   int play(std::uint32_t id, double pitch, const Pluck& p) { Note n{id, pitch, p}; play(&n, 1); return n.place; }
   // The notes a hand holding these could add on the strings between them: at most one a string, each one of the chord's own
   // notes in some octave, and in order with the rest. `notes` are MIDI notes from low to high. Returns how many; 4 at most.
   int fill(const int* notes, int count, int* added) const;
+  // A note that was slurred from waits behind the new one while its key is down, and comes back when the new one is let go.
   void letGo(int place, std::uint32_t id);
-  bool sounds(int place, std::uint32_t id) const { return place >= 0 && strings_[place].id == id; }   // false once it's still, or taken
+  bool sounds(int place, std::uint32_t id) const { return place >= 0 && (strings_[place].id == id || waits(place, id)); }   // false once it's still, or taken
+  bool waits(int place, std::uint32_t id) const;
+  void bend(int place, std::uint32_t id, double semitones);   // while its key is down; afterwards it can only go back
   void stop();                          // all sound: fades within a few milliseconds
   void hush();                          // all notes off: the hand stops every string, until each is played again
   void render(float* out, int frames);  // ADDS
@@ -84,6 +93,16 @@ class Hands {
     bool hushed = false;
     std::uint64_t since = 0;
     double pitch = 0;
+    double age = 1e9;                // s since a finger or the plucking hand last did something to it
+    double bend = 0, want = 0;       // semitones off `pitch`, now and asked for
+    struct Behind { std::uint32_t id; double pitch; } behind[4] = {};
+    int waiting = 0;                 // how many of those
+    bool left = false;               // its key is up, with others waiting: in a moment the last of them comes back
+    double leftFor = 0;
+    int now = 0;                     // the fret that sounds: on the way to `fret` while it slides
+    int from = 0;
+    double slid = 1;                 // 0 to 1: how far
+    Pluck last;
     double soon = 0, loss = 0;       // what rests on the string now, by way of `soon`, so that a hand lands gently
   };
 
@@ -103,6 +122,9 @@ class Hands {
   bool again(Note& n, double stuck);
   void pluck(Note& n, const Spot& spot);
   void rest(int place);
+  bool slur(const Note& n);
+  void move(int place, double pitch);        // the sounding string to another note, by the left hand alone
+  double evened(int string, double pitch, double hardness) const;
 
   Settings now_;
   Guitar<float> guitars_[2];            // the one playing, and the last one, fading

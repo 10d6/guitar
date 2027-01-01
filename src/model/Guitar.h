@@ -33,6 +33,14 @@ struct Pluck {
   bool balance = true;        // the string's own level and shelf, and the open strings'
 };
 
+// A finger that lands on a moving string, or leaves it.
+struct Slur {
+  double height = 0;          // m: a string tapped down onto its fret from here sounds by that alone
+  double time = 0.00015;      // s the finger takes over it: shorter is brighter
+  double gain = 1;
+  const Pluck* pull = nullptr;   // the finger that leaves pulls the string aside by this much; `place` is set to where it was
+};
+
 inline constexpr double kRestBelow = 1e-7, kRestTrim = 1e-5;   // see setRest
 
 template <class R>
@@ -53,6 +61,11 @@ class Guitar {
   void remove(int place);                    // takes a further string off the bridge
   void damp(int place, double perSecond);    // extra loss while something rests on the string; 0: none
   void pluck(int place, const Pluck& p);     // at once: the string (at rest until now) is let go
+  // While the string sounds. bend: more or less tension, as a finger pushes it sideways; its motion goes on. slur: another
+  // length. What moves between bridge and finger goes on as it was, seen from the new resting line.
+  void bend(int place, double pitch);
+  void slur(int place, int fret, double pitch, const Slur& how);
+  double shapeAt(int place, double x, bool across, bool speed) const;   // m or m/s, x m from the bridge: for tests
   bool has(int place) const;
   double motion(int place) const;            // how much the string moves: m/s, roughly
 
@@ -71,6 +84,10 @@ class Guitar {
 
  private:
   struct Slot;
+  void tune(Slot& s, int fret, double pitch);   // what depends on length and tension; not the string's motion
+  double balance(const Slot& s, double& touchDb) const;
+  void restretch(Slot& s);
+  void pluck(Slot& s, const Pluck& p, bool add);
   void shape(const Slot& s, const Pluck& p, double* g, double& force) const;
   void predict(Slot& s);                     // h and the force, after the state was changed from outside
   void predictBody();

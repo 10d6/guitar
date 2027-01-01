@@ -350,6 +350,90 @@ int main(int argc, char** argv) {
   joining();
   sleeping();
   everyRate();
+  {  // the left hand, on a string that moves
+    GuitarSpec ideal = kGuitars[1];                            // no losses and no body: what energy there is, stays
+    for (auto& x : ideal.strings) x.lossFriction = x.lossAir = x.lossBending = 0;
+    ideal.bodyModeCount = 0;
+    const auto start = [](const GuitarSpec& g, int string, int fret, double seconds) {
+      auto guitar = std::make_unique<Guitar<double>>();
+      guitar->prepare(kRate);
+      guitar->setSpec(g);
+      guitar->setStretch(0);
+      guitar->setRest(0, 0);
+      guitar->fret(string, string, fret, g.strings[string].midi + fret);
+      guitar->pluck(string, stroke(g, 1));
+      for (int i = 0; i < static_cast<int>(seconds * kRate); ++i) guitar->step();
+      return guitar;
+    };
+    double off = 0, most = 0, offLong = 0, mostLong = 0, lost = 0, gained = 0;
+    for (const int string : {1, 3, 5})
+      for (const int from : {0, 2, 5})
+        for (const int to : {0, 2, 3, 7, 12}) {
+          if (from == to) continue;
+          auto g = start(kGuitars[1], string, from, 0.05 + 0.0013 * from);
+          const double was = kGuitars[1].length / std::exp2(from / 12.0), is = kGuitars[1].length / std::exp2(to / 12.0), e = g->energy();
+          double y[4][41];
+          const double end = std::min(was, is);
+          double held[4];
+          for (int i = 0; i < 4; ++i) held[i] = to > from ? g->shapeAt(string, is, i & 1, i & 2) : 0;
+          for (int i = 0; i < 4; ++i) for (int x = 0; x <= 40; ++x) y[i][x] = g->shapeAt(string, end * x / 40, i & 1, i & 2) - held[i] * x / 40;
+          g->slur(string, to, kGuitars[1].strings[string].midi + to, {});
+          for (int i = 0; i < 4; ++i)
+            for (int x = 0; x <= 40; ++x) {
+              const double d = std::abs(g->shapeAt(string, end * x / 40, i & 1, i & 2) - y[i][x]) * (i & 2 ? 1e-3 : 1);
+              (to > from ? off : offLong) = std::max(to > from ? off : offLong, d);
+              (to > from ? most : mostLong) = std::max(to > from ? most : mostLong, std::abs(y[i][x]) * (i & 2 ? 1e-3 : 1));
+            }
+          if (to < from) lost = std::max(lost, 1 - g->energy() / e);
+          gained = std::max(gained, g->energy() / e - 1);
+        }
+    below("a finger lands: the string between it and the bridge goes on as it was, off by", 100 * off / most, "% of its swing", 2);
+    below("a finger leaves: so does the longer string", 100 * offLong / mostLong, "% of its swing", 2);
+    below("    and no energy goes missing", 100 * lost, "%", 2);
+    below("    nor appears, either way", 100 * gained, "%", 0.5);
+    {
+      auto g = start(ideal, 2, 2, 0.05);
+      g->setSpec(ideal);                                       // afresh, then a slow bend: energy over frequency stays
+      g->setStretch(0); g->setRest(0, 0);
+      g->fret(2, 2, 2, 57); g->pluck(2, stroke(ideal, 1));
+      const double e = g->energy();
+      for (int i = 0; i < 24000; ++i) { if (i % 32 == 0) g->bend(2, 57 + 2.0 * i / 24000); g->step(); }
+      g->bend(2, 59);
+      const auto still = [&] { auto h = start(ideal, 2, 2, 0.5); return h->energy() / e; }();
+      below("a bend of a tone in half a second: energy against pitch", 100 * std::abs(g->energy() / e / still / std::exp2(2 / 12.0) - 1), "% off", 2);
+    }
+    const auto pitchOf = [](Guitar<double>& g) {               // from two stretches of sound: how far the phase moved
+      Sound x;
+      for (int i = 0; i < 24000; ++i) x.push_back(g.step());
+      double best = 0, at = 0;
+      const auto size = [&](double hz) { std::complex<double> z = 0; for (std::size_t i = 0; i < x.size(); ++i) z += x[i] * std::polar(0.5 - 0.5 * std::cos(2 * kPi * static_cast<double>(i) / 24000), -2 * kPi * hz * static_cast<double>(i) / kRate); return std::abs(z); };
+      for (double hz = 140; hz < 420; hz += 1) if (const double a = size(hz); a > best) { best = a; at = hz; }
+      for (double d = 0.5; d > 1e-4; d /= 2) { if (size(at + d) > size(at)) at += d; else if (size(at - d) > size(at)) at -= d; }
+      return at;
+    };
+    double cents = 0;
+    for (const int to : {4, 7}) {
+      auto plucked = start(kGuitars[1], 3, to, 0.1), slurred = start(kGuitars[1], 3, 2, 0.1), bent = start(kGuitars[1], 3, 2, 0.1);
+      slurred->slur(3, to, 50 + to, {});
+      for (int i = 0; i < 4800; ++i) slurred->step();
+      bent->bend(3, 50 + to);
+      const double hz = pitchOf(*plucked);
+      cents = std::max({cents, std::abs(1200 * std::log2(pitchOf(*slurred) / hz)), std::abs(1200 * std::log2(pitchOf(*bent) / hz))});
+    }
+    below("slurred or bent to a note, or plucked there: pitches apart", cents, "cents", 1);
+    {
+      auto g = start(kGuitars[1], 2, 0, 0);
+      g->setSpec(kGuitars[1]); g->setStretch(0);
+      Slur tap; tap.height = 0.0007;
+      g->slur(2, 2, 57, tap);
+      Sound x, y;
+      for (int i = 0; i < 9600; ++i) x.push_back(g->step());
+      auto h = start(kGuitars[1], 2, 2, 0);
+      for (int i = 0; i < 9600; ++i) y.push_back(h->step());
+      const double d = db(rms(x, 0, 9600)) - db(rms(y, 0, 9600));
+      check(d < 3 && d > -15, "a silent string tapped onto its fret sounds, against a medium pluck", d, "dB", 3);
+    }
+  }
   if (failures) std::printf("%d FAILED\n", failures); else std::printf("OK\n");
   return failures != 0;
 }

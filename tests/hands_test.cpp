@@ -365,6 +365,95 @@ int main() {
     check(!lost, "    notes lost when strummed, down and up", lost);
     check(2 * added > chords, "    notes added to each, on average", static_cast<double>(added) / chords);
   }
+  {  // slurs: a key that goes down while the last one is held
+    const auto with = [](int g, Slurs how, bool keyboard = false) { Player p(g, keyboard); p.s.slurs = how; p.s.keyUp = KeyUp::Stop; p.hands->set(p.s); return p; };
+    const auto slurred = [](Player& p, double pitch, double v = 0.7) {
+      ++p.id;
+      Hands::Note n{p.id, pitch, touch(kGuitars[p.s.guitar], v)};
+      n.slur = true;
+      p.hands->play(&n, 1);
+      return Player::Note{n.place, p.id};
+    };
+    for (const bool keyboard : {false, true}) {
+      Player p = with(1, Slurs::Hammer, keyboard);
+      const auto a = slurred(p, 57); p.run(0.3);
+      const auto b = slurred(p, 59); p.run(0.3);
+      check(a.place == b.place && p.sounds(a) && p.sounds(b) && p.hands->fretOf(b.place) == 4, keyboard ? "a hammer-on, as a keyboard" : "a hammer-on: the same string, two frets up, and the first note waits");
+      p.off(b); p.run(0.1);
+      check(p.hands->fretOf(a.place) == 2 && p.sounds(a) && !p.sounds(b), "    let go: the first comes back");
+      const auto c = slurred(p, 60); p.run(0.1); p.off(a); p.run(0.1); p.off(c); p.run(0.5);
+      check(p.hands->stateOf(c.place) != 2 && p.level(1.35, 1.4) < p.level(0, 0.3) - 55, "    both let go: it ends as a plucked note does, dB", p.level(1.35, 1.4) - p.level(0, 0.3));
+    }
+    {
+      Player p = with(1, Slurs::Hammer);
+      const auto a = slurred(p, 57); p.run(0.3);
+      const auto b = slurred(p, 59); p.run(0.3);
+      p.off(b); p.run(0.01); p.off(a); p.run(0.05);
+      check(p.hands->fretOf(b.place) == 4, "two keys let go together: the first doesn't come back");
+      Player q = with(1, Slurs::Hammer);
+      const auto c = slurred(q, 48); q.run(0.01); const auto d = slurred(q, 52); q.run(0.01); const auto e = slurred(q, 55);
+      check(c.place != d.place && d.place != e.place && q.sounds(c), "a rolled chord is plucked");
+      q.run(0.5);
+      const auto f = slurred(q, 57);
+      check(q.sounds(f) && f.place == e.place, "a melody over two held notes is slurred");
+      Player r = with(1, Slurs::Hammer);
+      const auto g = slurred(r, 52); r.run(0.3);
+      check(slurred(r, 64).place != g.place, "an octave away is plucked");
+      Player o = with(1, Slurs::Hammer);
+      const auto h = o.on(57); o.run(0.3);
+      check(o.on(59).place != h.place, "and so is what may not be slurred, as in a strum");
+    }
+    {
+      Player p = with(1, Slurs::Slide);
+      p.s.slide = 0.2;
+      const auto a = slurred(p, 57); p.run(0.3);
+      const auto b = slurred(p, 64); p.run(0.5);
+      check(a.place == b.place && p.hands->fretOf(b.place) == 9, "a slide of seven frets stays on its string");
+      double most = 0, before = 0;
+      const auto jump = [&](double from, double to) { double m = 0; for (auto i = static_cast<std::size_t>(from * 48000); i < static_cast<std::size_t>(to * 48000); ++i) m = std::max(m, std::abs(static_cast<double>(p.sound[i] - 2 * p.sound[i - 1] + p.sound[i - 2]))); return m; };
+      before = jump(0, 0.1); most = jump(0.3, 0.5);
+      check(most < before, "    and never clicks louder than the pluck", db(most / before));
+    }
+    for (int g = 0; g < 2; ++g) {                               // how strong a finger is, against a pluck as hard, on a silent string
+      double on = 0, off = 0;
+      int count = 0;
+      for (const int m : {45, 52, 57, 62, 66, 71}) {
+        Player plucked = with(g, Slurs::Off); plucked.on(m + 2); plucked.run(0.3);
+        Player up = with(g, Slurs::Hammer); slurred(up, m, 0.7); up.run(1.5); slurred(up, m + 2); up.run(0.3);
+        Player down = with(g, Slurs::Hammer); slurred(down, m + 4, 0.7); down.run(1.5); slurred(down, m + 2); down.run(0.3);
+        on += up.level(1.5, 1.8) - plucked.level(0, 0.3); off += down.level(1.5, 1.8) - plucked.level(0, 0.3); ++count;
+      }
+      check(on / count < -1 && on / count > -12, g ? "steel: a hammer-on after 1.5 s, against a pluck, dB" : "nylon: a hammer-on after 1.5 s, against a pluck, dB", on / count);
+      check(off / count < -1 && off / count > -12, "    a pull-off, dB", off / count);
+    }
+    {  // anything at all
+      std::uint32_t r = 5;
+      const auto dice = [&](int n) { r = r * 1664525u + 1013904223u; return static_cast<int>((r >> 10) % static_cast<std::uint32_t>(n)); };
+      int stuck = 0;
+      double loudest = -200, left = -200;
+      for (int run = 0; run < 60; ++run) {
+        Player p = with(run & 1, static_cast<Slurs>(1 + (run >> 1) % 2), (run >> 2) & 1);
+        p.s.slurDb = 12; p.s.slide = 0.02 + 0.01 * dice(20); p.s.vary = 2; p.s.even = 1;
+        std::vector<Player::Note> down;
+        for (int i = 0; i < 120; ++i) {
+          const int what = dice(8);
+          if (what < 4 || down.empty()) down.push_back(slurred(p, 45 + dice(30), 0.01 * dice(101)));
+          else if (what < 7) { const auto at = static_cast<std::size_t>(dice(static_cast<int>(down.size()))); p.off(down[at]); down.erase(down.begin() + static_cast<std::ptrdiff_t>(at)); }
+          for (const auto& n : down) p.hands->bend(n.place, n.id, 0.01 * dice(2401) - 12);
+          p.s.wheel = dice(3) - 1;
+          p.run(0.001 * dice(120));
+        }
+        const double end = static_cast<double>(p.sound.size()) / 48000;
+        for (const auto& n : down) p.off(n);
+        p.run(1.5);
+        loudest = std::max(loudest, p.level(0, end));
+        left = std::max(left, p.level(end + 1, end + 1.5));
+        for (const auto& n : down) stuck += p.sounds(n) && p.hands->stateOf(n.place) == 2;
+      }
+      check(!stuck && left < loudest - 50, "60 random players with wild bends: left a second after, dB", left - loudest);
+      check(loudest < 45, "    and never too loud, dB", loudest);
+    }
+  }
   if (failures) std::printf("%d FAILED\n", failures); else std::printf("OK\n");
   return failures != 0;
 }

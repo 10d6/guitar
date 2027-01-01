@@ -26,15 +26,19 @@ struct Key : Voice {
   bool waiting = false;        // started, not plucked yet
   bool up = false;             // the key, and any pedal holding it
   std::uint64_t seen = 0;      // the block it was last rendered in
-  double pitch = 60;
+  double pitch = 60;           // without the bend
+  double phase = 0, swing = 0, age = 0;   // of the vibrato: turns; semitones from end to end; s since the note began
+  double bend = 0;             // as the note began
   guitar::Pluck pluck;
 };
 
 struct AcousticGuitar : Synth {
-  Param kind, playAs, place, bright, dynamics, even, vary, keyUp, release, ring, position, string, channels, halfPedal, autoStrum, chordKeys, strumTime, accent, strumWait, fill, arp;
+  Param kind, playAs, place, bright, dynamics, even, vary, keyUp, release, ring, position, string, channels, halfPedal, autoStrum, chordKeys, strumTime, accent, strumWait, fill, arp, slurs, slideTime, slurLevel, vibrato, vibratoRate, vibratoDelay, wheelVibrato, bendRange;
   MessageId neck, hand, ask;     // the page's fretboard: (place, string, fret, state), (fret), and the page asking for all of it
   guitar::Hands hands;
   guitar::Strum strum;
+  bool struck[128] = {};         // notes a stroke sent: those are never slurred
+  double wheel = 0, blockTime = 0;
   static constexpr int kKeys = 64;
   Key* keys[kKeys] = {};
   int keyCount = 0;
@@ -56,6 +60,13 @@ struct AcousticGuitar : Synth {
     position = b.add("left.position").name("Hand Position").choices({"Auto", "1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th", "10th", "11th", "12th"}).group("Left Hand");
     string = b.add("left.string").name("String").choices({"Auto", "6 (low E)", "5 (A)", "4 (D)", "3 (G)", "2 (B)", "1 (high E)"}).group("Left Hand");
     channels = b.add("left.channels").name("String per Channel").toggle().group("Left Hand");
+    slurs = b.add("left.slur").name("Slurs").choices({"Off", "Hammer", "Slide"}).group("Left Hand");
+    slurLevel = b.add("left.slurlevel").name("Slur Level").range(-12, 12).def(0).unit("dB").group("Left Hand");
+    slideTime = b.add("left.slide").name("Slide Time").range(20, 600).log().def(120).unit("ms").group("Left Hand");
+    wheelVibrato = b.add("vibrato.wheel").name("Wheel Depth").range(0, 100).def(40).unit("ct").group("Vibrato");
+    vibrato = b.add("vibrato.depth").name("Always").range(0, 100).def(0).unit("ct").modulatable().group("Vibrato");
+    vibratoDelay = b.add("vibrato.delay").name("Delay").range(0, 2).def(0.3).unit("s").group("Vibrato");
+    vibratoRate = b.add("vibrato.rate").name("Rate").range(2, 9).def(5).unit("Hz").modulatable().group("Vibrato");
     chordKeys = b.add("strum.keys").name("Chord Keys").choices({"Play", "Silent"}).group("Strum");
     autoStrum = b.add("strum.auto").name("Auto Strum").choices({"Off", "Down", "Up", "Alternate"}).group("Strum");
     fill = b.add("strum.fill").name("Fill Strings").toggle().group("Strum");
@@ -71,8 +82,8 @@ struct AcousticGuitar : Synth {
     ask = b.add("neck.ask");
   }
 
-  // The keyswitches (synth.json): C0 any string, then C#0 to F#0 the strings from low to high, as String's choices; C1 to D#1
-  // strum. As a Guitar so do C2 to D#2, just below its lowest note and nearer to hand; a Keyboard plays those as notes.
+  // The keyswitches (synth.json): C0 any string, then C#0 to F#0 the strings from low to high, as String's choices; G0 to A0
+  // are Slurs' choices; C1 to D#1 strum. As a Guitar so do C2 to D#2, just below its lowest note and nearer to hand; a Keyboard plays those as notes.
   void processEvents(EventContext& ctx) override {
     for (const auto& m : ctx.messages())
       if (m.is(ask)) for (auto& s : shown) s = {};
@@ -94,6 +105,7 @@ struct AcousticGuitar : Synth {
     }
     strum.set(s);
     const auto send = [&](const guitar::Strum::Event& n) {
+      if (n.on) struck[n.note & 127] = true;
       if (!n.on) { ctx.schedule(n.at, NoteOff{n.note, n.channel}); return; }
       MidiEvent e = NoteOn{n.note, static_cast<float>(n.velocity), n.channel};
       e.gain = static_cast<float>(n.gain);
@@ -109,12 +121,14 @@ struct AcousticGuitar : Synth {
         if (e.isNoteOff() && !e.keyswitch) ctx.out(e);       // it may have gone down as a Keyboard's note
       } else if (e.keyswitch) {
         if (e.isNoteOn() && e.note <= 18) ctx.setParam(string, static_cast<float>(e.note - 12));
+        if (e.isNoteOn() && e.note >= 19 && e.note <= 21) ctx.setParam(slurs, static_cast<float>(e.note - 19));
       } else if (e.isNoteOn()) {
         if (strum.press(e.beat, e.note, e.channel, static_cast<double>(e.vel), static_cast<double>(e.gain), send)) ctx.out(e);
       } else if (e.isNoteOff()) {
         if (strum.release(e.beat, e.note, e.channel, send)) ctx.out(e);
       } else {
         if (e.isCC(120) || e.isCC(123)) strum.clear();
+        if (e.type == MidiEvent::Type::PitchBend) wheel = static_cast<double>(e.value);
         ctx.out(e);
       }
     }
@@ -136,6 +150,8 @@ struct AcousticGuitar : Synth {
   void prepare(const PrepareInfo& info) override {
     halfPedal = info.param("sk.halfPedal");
     arp = info.param("arp.on");
+    bendRange = info.param("bendRange");
+    blockTime = kControlBlock / info.sampleRate;
     hands.prepare(info.sampleRate);
   }
 
@@ -157,8 +173,23 @@ void Key::start(const NoteOn& n, const StartInfo&) {
 void Key::render(VoiceContext& ctx, Buffer&) {
   seen = synth.block;
   up = ctx.released();
-  if (!waiting) return;
-  pitch = 69 + 12 * std::log2(ctx.pitchHz() / 440);
+  const double bent = 69 + 12 * std::log2(ctx.pitchHz() / 440);
+  if (!waiting) {
+    // A finger on nylon rocks along the string and moves the pitch both ways; on steel it pushes the string aside, and that only
+    // raises it. The depth is the whole swing, and comes and goes over a moment.
+    age += synth.blockTime;
+    const double always = age > static_cast<double>(ctx.get(synth.vibratoDelay)) ? static_cast<double>(ctx.get(synth.vibrato)) : 0;
+    const double deep = up ? 0 : (always + static_cast<double>(ctx.modwheel()) * static_cast<double>(ctx.get(synth.wheelVibrato))) / 100;
+    swing += (deep - swing) * std::min(1.0, synth.blockTime / 0.08);
+    if (deep == 0 && swing < 1e-4) swing = phase = 0;
+    else phase = std::fmod(phase + static_cast<double>(ctx.get(synth.vibratoRate)) * synth.blockTime, 1.0);
+    const double turn = 2 * 3.14159265358979 * phase;
+    synth.hands.bend(place, id, bent - pitch + swing / 2 * (ctx.choice(synth.kind) == 0 ? std::sin(turn) : 1 - std::cos(turn)));
+    return;
+  }
+  bend = static_cast<double>(ctx.bend()) * static_cast<double>(ctx.get(synth.bendRange));
+  pitch = bent - bend;
+  age = phase = swing = 0;
   const int kind = ctx.choice(synth.kind);
   pluck = guitar::touch(guitar::kGuitars[kind], static_cast<double>(ctx.velocity()), static_cast<double>(ctx.get(synth.dynamics)) / 100);
   pluck.place = static_cast<double>(ctx.get(synth.place)) / 100;
@@ -181,6 +212,10 @@ void AcousticGuitar::processGlobal(GlobalContext& ctx, Buffer& io) {
   s.pedal = ctx.on(halfPedal) ? std::clamp((down - 0.1) / 0.75, 0.0, 1.0) : down >= 0.5 ? 1.0 : 0.0;
   s.position = ctx.choice(position);
   s.string = ctx.choice(string) ? 6 - ctx.choice(string) : -1;
+  s.slurs = static_cast<guitar::Slurs>(ctx.choice(slurs));
+  s.slide = static_cast<double>(ctx.get(slideTime)) / 1000;
+  s.slurDb = static_cast<double>(ctx.get(slurLevel));
+  s.wheel = wheel * static_cast<double>(ctx.get(bendRange));
   hands.set(s);
   const bool byChannel = ctx.on(channels);
 
@@ -209,15 +244,17 @@ void AcousticGuitar::processGlobal(GlobalContext& ctx, Buffer& io) {
     first->waiting = false;
     first->pluck.gain = static_cast<double>(e.gain);
     whose[count] = first;
-    notes[count++] = {first->id, first->pitch, first->pluck, byChannel && e.channel < 6 ? e.channel : -1};
+    notes[count++] = {first->id, first->pitch, first->pluck, byChannel && e.channel < 6 ? e.channel : -1, -1, first->bend, !struck[e.note & 127]};
+    struck[e.note & 127] = false;
   }
   pluck();
-  for (int i = 0; i < keyCount; ++i) {
-    Key* k = keys[i];
-    if (k->seen == block && !k->up) continue;
-    hands.letGo(k->place, k->id);                         // let go, or its voice was taken away
-    if (k->seen != block) k->waiting = false;
-  }
+  for (const bool behind : {true, false})                 // those behind a slurred one first, so that none comes back for nothing
+    for (int i = 0; i < keyCount; ++i) {
+      Key* k = keys[i];
+      if ((k->seen == block && !k->up) || (behind && !(k->place >= 0 && hands.waits(k->place, k->id)))) continue;
+      hands.letGo(k->place, k->id);                       // let go, or its voice was taken away
+      if (k->seen != block) k->waiting = false;
+    }
   ++block;
 
   float mono[kControlBlock] = {};
