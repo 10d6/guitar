@@ -168,9 +168,12 @@ void Guitar<R>::bend(int place, double pitch) {
 // The new length's modes, from the old one's. Seen from the bridge, x = 0, the string is y(x) = w (1 - x / L) plus the sum of
 // Q_k sin(k pi x / L), and the same for its speed.
 //
-// Shorter, L': the finger holds y(L') from now on, so the line from the bridge to there is taken off. What is left,
+// Shorter, L': the finger takes the string at L' to its resting line, within `hold`. First the line from the bridge to y(L') is
+// taken off. What is left,
 // Q_k (sin(k' pi s) - s sin(k' pi)) with s = x / L' and k' = k L' / L, is a sum of the new modes with
 //     Q'_n = 2 (-1)^n sin(k' pi) / pi  k'^2 / (n (k'^2 - n^2)) Q_k.
+// Then that line goes back on, as the sum that is the same everywhere but at the finger: 2 y(L') (-1)^(n+1) / (n pi). So the
+// bridge feels nothing until the finger's wave gets there. How gentle the finger is takes the highs off this part only.
 // Longer: the string beyond the old fret was at rest. With r = L / L' and n' = n r,
 //     Q'_n = 2 r (-1)^k sin(n' pi) / pi  k / (n'^2 - k^2) Q_k,
 // and the line from the bridge had a corner where the finger was: -2 w sin(n pi r) / (r n^2 pi^2).
@@ -191,8 +194,10 @@ void Guitar<R>::slur(int place, int fret, double pitch, const Slur& how) {
   const double bridge[4] = {w_[0], w_[1], v_[0], v_[1]};
   const bool same = std::abs(s.length - before) < 1e-9, shorter = s.length < before;
   const double r = shorter ? s.length / before : before / s.length;
+  double end[4] = {};                                         // y(L'), and its speed
   double wave[kMaxModes], square[kMaxModes];                  // of the old modes if shorter, of the new ones if longer
   for (int i = 0; i < kMaxModes; ++i) { const double x = (i + 1) * r; wave[i] = std::sin(x * kPi); square[i] = x * x; }
+  if (shorter) for (int i = 0; i < 4; ++i) { end[i] = bridge[i] * (1 - r); for (int k = 0; k < had; ++k) end[i] += wave[k] * old[i][k]; }
   for (int n = 0; n < kMaxModes; ++n) {
     double now[4] = {};
     if (n < s.modes) {
@@ -204,6 +209,8 @@ void Guitar<R>::slur(int place, int fret, double pitch, const Slur& how) {
           const double c = std::abs(gap) < 1e-7 ? 1 : 2 * sign * wave[k] / kPi * square[k] / (N * gap);
           for (int i = 0; i < 4; ++i) now[i] += c * old[i][k];
         }
+        const double w = 2 * kPi * N * s.pitchHz * std::sqrt(1 + s.stiffness * N * N) * how.hold, line = -2 * sign / (N * kPi) * std::exp(-w * w / 2);
+        for (int i = 0; i < 4; ++i) now[i] += line * end[i];
       } else {
         for (int k = 0; k < had; ++k) {
           const double K = k + 1, gap = square[n] - K * K;
@@ -229,6 +236,7 @@ void Guitar<R>::slur(int place, int fret, double pitch, const Slur& how) {
       const double y = how.height * level * 2 * ((n & 1) ? -1 : 1) / (N * kPi) * std::exp(-w * w / 2 + touch * high * std::log(10.0) / 20);
       s.q[0][n] += static_cast<R>(y * 2 * s.mass / (N * kPi * h_ * h_));
     }
+    lean(s.tension * how.height * level, 0);                  // the bridge bore it while it was up there
   }
   losses(s);
   if (how.pull) {
@@ -398,6 +406,12 @@ void Guitar<R>::pluck(Slot& s, const Pluck& p, bool add) {
   const double x = 1 - std::clamp(p.place / s.length, 0.01, 0.99);
   f[0] += part[0] * x;
   f[1] += part[1] * x;
+  lean(f[0], f[1]);
+}
+
+template <class R>
+void Guitar<R>::lean(double up, double across) {
+  const double f[2] = {up, across};
   double tension = 0, s00 = 0, s01 = 0, s11 = 0;
   for (int i = 0; i < places_; ++i) if (slots_[i].modes) tension += slots_[i].tension;
   for (int k = 0; k < bodyModes_; ++k) {

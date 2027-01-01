@@ -19,7 +19,8 @@ constexpr double kTogether = 0.03;         // s: keys closer than this are a cho
 constexpr int kMostBeside = 2;             // other notes held while one is slurred: with more it is a chord being changed
 constexpr double kHammerReach = 5.5, kSlideReach = 12.5;     // semitones
 constexpr double kComesBack = 0.02;        // s: two keys let go this close together were let go at once
-constexpr double kTap = 0.25, kPullOff = 0.25;               // of the pull a pluck as hard would have
+constexpr double kTap = 0.36, kPullOff = 0.33;               // of the pull a pluck as hard would have
+constexpr double kPassing = 0.42, kArriving = 1.05;          // of a hammer-on: a sliding finger at each fret it passes, and where it stops
 constexpr double kGoesBack = 0.01;         // s: a bent string that was let go, following the wheel back
 constexpr double kUsualPlace = 0.12;      // m from the bridge, where a touch's pull is meant for
 constexpr double kFurthest = 0.56;        // of the string's length from the bridge: no further than past the middle
@@ -366,7 +367,6 @@ bool Hands::slur(const Note& n) {
 
 void Hands::move(int place, double pitch) {
   String& s = strings_[place];
-  Guitar<float>& g = guitars_[playing_];
   const int fret = std::clamp(fretFor(kGuitars[now_.guitar], s.string, pitch), 0, kFrets), before = s.now;
   s.pitch = pitch;
   s.fret = fret;
@@ -379,20 +379,27 @@ void Hands::move(int place, double pitch) {
     return;
   }
   s.slid = 1;
-  s.now = fret;
+  finger(place, fret, 1);
+}
+
+// A string is pressed onto the next fret up, or comes off this one and is plucked a little by the finger that leaves it.
+void Hands::finger(int place, int fret, double share) {
+  String& s = strings_[place];
+  const double pitch = s.pitch - (s.fret - fret);
   Slur how;
-  how.gain = s.last.gain * std::pow(10.0, now_.slurDb / 20) * (now_.even > 0 ? evened(s.string, pitch, s.last.hardness) : 1);
-  Pluck finger = s.last;
-  if (fret > before) {
+  how.gain = share * s.last.gain * std::pow(10.0, now_.slurDb / 20) * (now_.even > 0 ? evened(s.string, pitch, s.last.hardness) : 1);
+  Pluck leaves = s.last;
+  if (fret > s.now) {
     how.height = kTap * s.last.pull;
-    how.time = 0.00025 - 0.00013 * s.last.hardness;
+    how.time = (0.00025 - 0.00013 * s.last.hardness) * (share < 1 ? 2 : 1);      // a sliding finger presses more gently than one that taps
   } else {
-    finger.pull = kPullOff * s.last.pull;
-    finger.halfWidth = 0.003;
-    how.pull = &finger;
+    leaves.pull = kPullOff * s.last.pull;
+    leaves.halfWidth = 0.003;
+    leaves.gain = 1;
+    how.pull = &leaves;
   }
-  finger.gain = 1;
-  g.slur(place, fret, pitch + s.bend, how);
+  s.now = fret;
+  guitars_[playing_].slur(place, fret, pitch + s.bend, how);
 }
 
 void Hands::bend(int place, std::uint32_t id, double semitones) {
@@ -537,7 +544,7 @@ void Hands::render(float* out, int frames) {
     if (s.slid < 1) {                                                      // a fretted string changes note at each fret it is slid over
       s.slid = std::min(1.0, s.slid + frames / (rate_ * std::max(0.005, now_.slide)));
       const int at = s.from + static_cast<int>(std::lround((s.fret - s.from) * s.slid * s.slid * (3 - 2 * s.slid)));
-      if (at != s.now) { s.now = at; g.slur(i, at, s.pitch - (s.fret - at) + s.bend, {}); }
+      if (at != s.now) finger(i, at, at == s.fret ? kArriving : kPassing);
     }
     double bent = s.want;
     if (!s.held) bent = std::abs(now_.wheel) < std::abs(s.bend) ? s.bend + (now_.wheel - s.bend) * back : s.bend;

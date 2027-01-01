@@ -113,11 +113,14 @@ goes back to instrument-research.
 ### 7. The left hand
 
 - **Learned in PR 7.** A string can change length while it moves. Its shape and speed between finger and bridge are carried over exactly, as sums of the new
-  length's modes (`Guitar::slur`). Held to: shape within 0.3 % (finger lands) and 2 % (lifts), no energy gained, pitch within 0.15 cents of a plucked note.
+  length's modes (`Guitar::slur`). Held to: shape within 2 %, pitch within 0.15 cents of a plucked note, no energy gained as a finger leaves.
+- **A landing finger must be felt at the bridge only when its wave gets there.** At first the whole string was levelled at once, which clicked as sharply as
+  a pluck. The finger takes 0.3 ms (`Slur::hold`): quicker pumps energy in (at 0.15 ms up to 5 dB), slower blurs into the bridge.
 - A bend keeps the length and changes the tension (`Guitar::bend`). Without losses, energy over frequency stays within 0.03 %, as it should for a slow bend.
-- A hammer-on also taps the string down onto its fret, a pull-off also plucks it a little. **How hard is a guess** (a quarter of the pull a pluck as hard has):
-  about 3 dB under a pluck while the string rings, 6 to 10 when it hardly does. Slur Level is for the owner's ear.
-- A slide goes fret by fret, as the frets make it, without a squeak so far (PR 8).
+- A hammer-on also taps the string down onto its fret, a pull-off also plucks it a little. **How hard is a guess**, raised once by ear (a third of the
+  pull a pluck as hard has): on a string that has rung for a second, 3 to 4 dB under a pluck. Slur Level is for the owner's ear.
+- A slide goes fret by fret, as the frets make it, without a squeak so far (PR 8). The finger presses the string onto each fret it passes (0.42 of a
+  hammer-on) and harder where it stops (1.05, but softly), both guesses. Without that nothing feeds the string, and slides landed up to 17 dB under a pluck.
 - **Vibrato measured from GuitarSet's pitch curves** (180 solos, 239 clear cases among 2074 notes over 0.45 s; under 8 cents wasn't counted): median 4.9 Hz and
   20 cents from end to end, the middle 90 % 3.3 to 7.2 Hz and 9 to 47 cents. Steel only goes up, nylon both ways.
 - **What slurs:** one new key, 30 ms or more after the last, while that is held, with at most two others held, within 5 semitones (a slide: 12). Never a strum. Off by
@@ -288,3 +291,4 @@ Measured on 31 December 2026 with throwaway scripts on the Python model at
 | PR 5 | The neck "is great", the playing "sounds very natural", different from Keyboard "in a good way". Notes stay on the neck after they are done | Notes held by a key or the pedal never ended | They end when their string is still |
 | PR 6, first version | "The defaults are good". Can't hear Accent. Strings in between should be filled as an option, "otherwise it should be up to the player" | Accent moved only the level, over 37 ms, and keys' velocities worked against it | One strength per stroke, Accent changes the tone too; Fill Strings |
 | PR 6, second version | "Sounds good!" | | |
+| PR 7, first version | Slides "really low, even when I turn slur up all the way"; hammer-ons "could be a little louder too" | A slide only carried on what was left of the note, and Slur Level didn't touch it | The finger feeds the string at each fret; hammer-ons and pull-offs about 3 dB stronger |

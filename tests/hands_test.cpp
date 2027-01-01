@@ -412,7 +412,18 @@ int main() {
       double most = 0, before = 0;
       const auto jump = [&](double from, double to) { double m = 0; for (auto i = static_cast<std::size_t>(from * 48000); i < static_cast<std::size_t>(to * 48000); ++i) m = std::max(m, std::abs(static_cast<double>(p.sound[i] - 2 * p.sound[i - 1] + p.sound[i - 2]))); return m; };
       before = jump(0, 0.1); most = jump(0.3, 0.5);
-      check(most < before, "    and never clicks louder than the pluck", db(most / before));
+      check(most < 0.7 * before, "    and has no edge like a pluck's: its sharpest moment against that, dB", db(most / before));
+    }
+    for (int g = 0; g < 2; ++g) {                               // a slide from a note that has nearly gone
+      const auto slide = [&](int m, double db) { Player p = with(g, Slurs::Slide); p.s.slurDb = db; slurred(p, m); p.run(1.5); slurred(p, m + 5); p.run(0.4); return p.level(1.64, 1.9); };
+      double less = 0, more = 0;
+      for (const int m : {47, 52, 57, 61}) {
+        Player plucked = with(g, Slurs::Off); plucked.on(m + 5); plucked.run(0.3);
+        less += (slide(m, 0) - plucked.level(0.02, 0.28)) / 4;
+        more += (slide(m, 12) - slide(m, 0)) / 4;
+      }
+      check(less > -9 && less < 1, g ? "steel: a slide after 1.5 s, against a pluck, dB" : "nylon: a slide after 1.5 s, against a pluck, dB", less);
+      check(more > 6, "    and with Slur Level up by 12 dB, more by", more);
     }
     for (int g = 0; g < 2; ++g) {                               // how strong a finger is, against a pluck as hard, on a silent string
       double on = 0, off = 0;

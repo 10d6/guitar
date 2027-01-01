@@ -88,7 +88,7 @@
         },
         {
           "param": "left.slurlevel",
-          "info": "How strongly fingers tap and pull off, against a plucked note as hard."
+          "info": "How strongly fingers tap, pull off and slide. At 0 dB a slurred note is a little softer than a plucked one, as on a real guitar; turn it up to even them out."
         },
         {
           "param": "left.slide",

@@ -50,7 +50,7 @@ class Hands {
     int string = -1;           // every note on this string, if it has it: 0 (the highest) to 5; -1: wherever fits
     Slurs slurs = Slurs::Off;  // what a key does that goes down while the last one is held, near enough for the same string
     double slide = 0.12;       // s a slide takes
-    double slurDb = 0;         // how hard fingers land and pull off
+    double slurDb = 0;         // how hard fingers land, pull off and slide
     double wheel = 0;          // semitones: where the pitch wheel is, for strings that were let go bent
   };
   static constexpr double kLowest = 40, kHighest = 83;                     // E2 to B5, a guitar's
@@ -123,6 +123,7 @@ class Hands {
   void pluck(Note& n, const Spot& spot);
   void rest(int place);
   bool slur(const Note& n);
+  void finger(int place, int fret, double share);   // stops or frees the sounding string there, as hard as `share` of a hammer-on
   void move(int place, double pitch);        // the sounding string to another note, by the left hand alone
   double evened(int string, double pitch, double hardness) const;
 

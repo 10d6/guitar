@@ -365,7 +365,7 @@ int main(int argc, char** argv) {
       for (int i = 0; i < static_cast<int>(seconds * kRate); ++i) guitar->step();
       return guitar;
     };
-    double off = 0, most = 0, offLong = 0, mostLong = 0, lost = 0, gained = 0;
+    double off = 0, most = 0, offLong = 0, mostLong = 0, lost = 0, gained = 0, pushed = 0, jump = 0;
     for (const int string : {1, 3, 5})
       for (const int from : {0, 2, 5})
         for (const int to : {0, 2, 3, 7, 12}) {
@@ -374,23 +374,35 @@ int main(int argc, char** argv) {
           const double was = kGuitars[1].length / std::exp2(from / 12.0), is = kGuitars[1].length / std::exp2(to / 12.0), e = g->energy();
           double y[4][41];
           const double end = std::min(was, is);
-          double held[4];
-          for (int i = 0; i < 4; ++i) held[i] = to > from ? g->shapeAt(string, is, i & 1, i & 2) : 0;
-          for (int i = 0; i < 4; ++i) for (int x = 0; x <= 40; ++x) y[i][x] = g->shapeAt(string, end * x / 40, i & 1, i & 2) - held[i] * x / 40;
-          g->slur(string, to, kGuitars[1].strings[string].midi + to, {});
+          for (int i = 0; i < 4; ++i) for (int x = 0; x <= 40; ++x) y[i][x] = g->shapeAt(string, end * x / 40, i & 1, i & 2);
+          Slur quick;
+          quick.hold = 0.00005;                                // so that its wave stays near the finger
+          g->slur(string, to, kGuitars[1].strings[string].midi + to, quick);
           for (int i = 0; i < 4; ++i)
-            for (int x = 0; x <= 40; ++x) {
+            for (int x = 0; x <= (to > from ? 34 : 40); ++x) {      // beyond that, the finger's own wave
               const double d = std::abs(g->shapeAt(string, end * x / 40, i & 1, i & 2) - y[i][x]) * (i & 2 ? 1e-3 : 1);
               (to > from ? off : offLong) = std::max(to > from ? off : offLong, d);
               (to > from ? most : mostLong) = std::max(to > from ? most : mostLong, std::abs(y[i][x]) * (i & 2 ? 1e-3 : 1));
             }
           if (to < from) lost = std::max(lost, 1 - g->energy() / e);
-          gained = std::max(gained, g->energy() / e - 1);
+          if (to < from) gained = std::max(gained, g->energy() / e - 1);
+          else {                                               // a finger as soft as they are
+            auto h = start(kGuitars[1], string, from, 0.05 + 0.0013 * from);
+            double before = 0, after = 0, last = h->step();
+            for (int i = 0; i < 2000; ++i) { const double x = h->step(); before = std::max(before, std::abs(x - last)); last = x; }
+            const double had = h->energy();
+            h->slur(string, to, kGuitars[1].strings[string].midi + to, {});
+            pushed = std::max(pushed, h->energy() / had);
+            for (int i = 0; i < 48; ++i) { const double x = h->step(); after = std::max(after, std::abs(x - last)); last = x; }
+            jump = std::max(jump, after / before);
+          }
         }
     below("a finger lands: the string between it and the bridge goes on as it was, off by", 100 * off / most, "% of its swing", 2);
     below("a finger leaves: so does the longer string", 100 * offLong / mostLong, "% of its swing", 2);
     below("    and no energy goes missing", 100 * lost, "%", 2);
-    below("    nor appears, either way", 100 * gained, "%", 0.5);
+    below("    nor appears", 100 * gained, "%", 0.5);
+    below("a landing finger pushes the string: energy it adds at most", 10 * std::log10(pushed), "dB", 4);
+    below("    and the bridge feels no jump: its sharpest step against those before", db(jump), "dB", 3);
     {
       auto g = start(ideal, 2, 2, 0.05);
       g->setSpec(ideal);                                       // afresh, then a slow bend: energy over frequency stays
