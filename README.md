@@ -31,7 +31,8 @@ on the page shows it all.
 **Strumming:** hold a chord and press a strum key. C2 strums down and D2 up; C#2 is a downstroke over the chord's lower half, D#2 an
 upstroke over its upper half. C1 to D#1 do the same, and are the ones to use as a Keyboard, which plays C2 to D#2 as notes. With *Chord
 Keys* at *Silent* the keys only hold the chord, like a left hand. *Strum Time* is the time from string to string, and *Accent* makes a
-stroke louder towards its end or its start. *Auto Strum* strums chords as you play them; every note then sounds later by *Chord Wait*.
+stroke harder towards its end or its start. *Fill Strings* also sounds the strings between your lowest and highest note, with more of the
+chord's own notes where the hand can reach them: C3, G3, C4 and E4 become the open C chord. *Auto Strum* strums chords as you play them; every note then sounds later by *Chord Wait*.
 The arpeggiator picks the chord you hold, and turns strumming off.
 
 **Key Up** is what happens when you let go of a key. *Ring*, the default, is a guitar's way: the string sounds until it dies

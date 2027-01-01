@@ -22,7 +22,7 @@ struct Player {
   double now = 0;
   void to(double t) { strum.set(s); strum.run(t, [&](const Strum::Event& e) { out.push_back(e); }); now = t; }
   void down(int note, double v = 0.7) { strum.set(s); if (strum.press(now, note, 0, v, 1, [&](const Strum::Event& e) { out.push_back(e); })) out.push_back({true, note, 0, v, 1, now}); }
-  void up(int note) { if (strum.release(now, note, 0)) out.push_back({false, note, 0, 0, 1, now}); }
+  void up(int note) { if (strum.release(now, note, 0, [&](const Strum::Event& e) { out.push_back(e); })) out.push_back({false, note, 0, 0, 1, now}); }
   void key(bool upward, Strum::Part part = Strum::Part::All, double v = 0.9) { strum.stroke(now, upward, part, v); }
   std::vector<int> notes(double from = -1) const { std::vector<int> n; for (const auto& e : out) if (e.on && e.at >= from) n.push_back(e.note); return n; }
   double at(std::size_t i) const { for (const auto& e : out) if (e.on && i-- == 0) return e.at; return -1; }
@@ -38,6 +38,15 @@ struct Player {
   }
 };
 using V = std::vector<int>;
+int middle(const void*, const int* notes, int count, int* added) {   // stands in for the hands: a note above the lowest, if there is room
+  if (notes[count - 1] - notes[0] < 4) return 0;
+  for (int n = notes[0] + 1; n < notes[count - 1]; ++n) {
+    if (std::find(notes, notes + count, n) != notes + count) continue;
+    added[0] = n;
+    return 1;
+  }
+  return 0;
+}
 }  // namespace
 
 int main() {
@@ -106,6 +115,28 @@ int main() {
   }
   {
     Player p;
+    p.s.fill = middle;
+    p.down(48); p.down(60); p.to(1); p.key(false); p.to(2); p.up(48); p.to(3);
+    check(p.notes(1) == V{48, 49, 60} && p.notes(0).size() == 5, "filled: a strum adds a note, the keys alone don't");
+    check(std::none_of(p.out.begin(), p.out.end(), [](const auto& e) { return !e.on && e.note == 49; }), "it stays while a key is down");
+    p.up(60); p.to(4);
+    check(!p.unbalanced(), "and ends with the last one");
+    Player q;
+    q.s.fill = middle; q.s.silent = true;
+    q.down(48); q.down(60); q.key(false); q.to(1); q.up(48); q.up(60); q.down(50); q.down(62); q.key(false); q.to(2);
+    check(q.notes(1) == V{50, 51, 62}, "another chord: another note");
+    q.up(50); q.up(62); q.to(3);
+    check(!q.unbalanced(), "and the first one's ended");
+    Player a;
+    a.s.fill = middle; a.s.automatic = Strum::Auto::Down;
+    a.down(48, 0.2); a.down(60, 0.8); a.to(0.01); a.up(48); a.up(60); a.to(1);
+    check(a.notes() == V{48, 49, 60} && !a.unbalanced(), "Auto Strum fills too, even a chord let go at once");
+    bool even = true;
+    for (const auto& e : a.out) even = even && (!e.on || std::abs(e.velocity - 0.5) < 1e-9);
+    check(even, "Auto Strum: one strength for the stroke, the keys' average");
+  }
+  {
+    Player p;
     p.down(48); p.down(52); p.key(false); p.to(1); p.up(48); p.up(52); p.to(2);
     check(!p.unbalanced() && p.notes().size() == 4, "a chord and a strum key in the same sample");
     Player q;
@@ -129,6 +160,7 @@ int main() {
           case 1: p.s.silent = dice(2); break;
           case 2: p.s.gap = 0.001 * (1 + dice(80)); break;
           case 3: case 4: p.key(dice(2), static_cast<Strum::Part>(dice(3))); break;
+          case 5: p.s.fill = dice(2) ? &middle : nullptr; break;
           default:
             if (down[n] && p.now == since[n]) break;   // the kit itself keeps a key's own down and up in order
             if (down[n]) p.up(n); else { p.down(n); since[n] = p.now; }

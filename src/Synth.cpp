@@ -31,7 +31,7 @@ struct Key : Voice {
 };
 
 struct AcousticGuitar : Synth {
-  Param kind, playAs, place, bright, dynamics, even, vary, keyUp, release, ring, position, string, channels, halfPedal, autoStrum, chordKeys, strumTime, accent, strumWait, arp;
+  Param kind, playAs, place, bright, dynamics, even, vary, keyUp, release, ring, position, string, channels, halfPedal, autoStrum, chordKeys, strumTime, accent, strumWait, fill, arp;
   MessageId neck, hand, ask;     // the page's fretboard: (place, string, fret, state), (fret), and the page asking for all of it
   guitar::Hands hands;
   guitar::Strum strum;
@@ -58,6 +58,7 @@ struct AcousticGuitar : Synth {
     channels = b.add("left.channels").name("String per Channel").toggle().group("Left Hand");
     chordKeys = b.add("strum.keys").name("Chord Keys").choices({"Play", "Silent"}).group("Strum");
     autoStrum = b.add("strum.auto").name("Auto Strum").choices({"Off", "Down", "Up", "Alternate"}).group("Strum");
+    fill = b.add("strum.fill").name("Fill Strings").toggle().group("Strum");
     strumTime = b.add("strum.time").name("Strum Time").range(1, 80).log().def(7.5).unit("ms").group("Strum");
     accent = b.add("strum.accent").name("Accent").range(-12, 12).def(0).unit("dB").group("Strum");
     strumWait = b.add("strum.wait").name("Chord Wait").range(5, 60).def(25).unit("ms").group("Strum");
@@ -87,6 +88,10 @@ struct AcousticGuitar : Synth {
     s.join = beats(s.join);
     s.tail = beats(s.tail);
     s.restart = beats(s.restart);
+    if (ctx.on(fill) && !ctx.on(channels)) {
+      s.with = &hands;
+      s.fill = [](const void* h, const int* notes, int count, int* added) { return static_cast<const guitar::Hands*>(h)->fill(notes, count, added); };
+    }
     strum.set(s);
     const auto send = [&](const guitar::Strum::Event& n) {
       if (!n.on) { ctx.schedule(n.at, NoteOff{n.note, n.channel}); return; }
@@ -107,7 +112,7 @@ struct AcousticGuitar : Synth {
       } else if (e.isNoteOn()) {
         if (strum.press(e.beat, e.note, e.channel, static_cast<double>(e.vel), static_cast<double>(e.gain), send)) ctx.out(e);
       } else if (e.isNoteOff()) {
-        if (strum.release(e.beat, e.note, e.channel)) ctx.out(e);
+        if (strum.release(e.beat, e.note, e.channel, send)) ctx.out(e);
       } else {
         if (e.isCC(120) || e.isCC(123)) strum.clear();
         ctx.out(e);

@@ -93,16 +93,20 @@
           "info": "Play: a chord sounds as you press it, and strum keys play it again. Silent: keys only hold the chord, like a left hand, and only the strum keys sound it."
         },
         {
+          "param": "strum.fill",
+          "info": "A strum also sounds the strings between your lowest and highest note, with more of the chord's own notes where the hand can reach them. Nothing is added above or below what you play. Off: only your notes."
+        },
+        {
           "param": "strum.time",
           "info": "From one string to the next. Real players: about 7 ms, mostly 3 to 17. Variation (under Touch) makes the gaps uneven."
         },
         {
           "param": "strum.accent",
-          "info": "Above 0 a stroke gets louder as it crosses the strings, below 0 softer."
+          "info": "Above 0 each stroke starts gently and gets harder as it crosses the strings, below 0 the other way round. A stroke is quick, so at a short Strum Time you hear it as more treble or more bass; upstrokes are the opposite of downstrokes."
         },
         {
           "param": "strum.auto",
-          "info": "Chords are strummed as you play them, with no strum key. Every note then sounds later by Chord Wait. Alternate: down, up, down, and down again after a rest."
+          "info": "Chords are strummed as you play them, with no strum key. Every note then sounds later by Chord Wait. Alternate: down, up, down, and down again after a rest. The whole stroke is as hard as your keys were on average."
         },
         {
           "param": "strum.wait",
@@ -176,6 +180,13 @@
         "is": "Off"
       },
       "why": "Auto Strum plays the chord as you press it."
+    },
+    "strum.fill": {
+      "when": {
+        "param": "left.channels",
+        "is": false
+      },
+      "why": "With String per Channel you choose every string."
     }
   }
 }

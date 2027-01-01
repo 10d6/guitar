@@ -104,7 +104,11 @@ goes back to instrument-research.
   the note stays on. Random playing found it; `tests/strum_test.cpp` now orders events as the kit does.
 - Nothing strums while the arpeggiator or sequencer is on: it plays the keys then.
 - A preset with silent keys can't be a factory preset: the kit's check wants a sound from every key.
-- Left for later: filling a three-note chord out to a guitar's six strings; muted strokes (PR 8).
+- **Fill Strings** (off by default, the owner's rule): only strings between the player's lowest and highest note, only the chord's own notes. `Hands::fill`
+  plans the hand for the chord, then takes the most notes it can reach with four fingers or a barre. It finds the open C, A minor and E and the F and G barres.
+- **A stroke has one strength,** also in Auto Strum (the keys' average). Accent at first changed only the level, and each key's own velocity, so nobody heard it.
+  Now it changes how hard each string is struck too: -12 to +12 dB moves treble against bass by 12 dB. At 7.5 ms a string that is how it's heard, not as a swell.
+- Left for later: muted strokes (PR 8).
 
 ### 7. The left hand
 - The riskiest engine work: today a string can only change length at rest. Try it in a lab tool first.
@@ -273,3 +277,4 @@ Measured on 31 December 2026 with throwaway scripts on the Python model at
 | PR 3 | Release is unclear: "on a guitar it would normally sustain unless the next note is on that string". Soft keys "a little bit too quiet". Keep the lower notes | 22 dB from the softest key to the hardest; the recorded players used 7 to 11 | PR 4: strings ring on; about 12 dB |
 | PR 4 | The sound cut out at high Variation. Later: Ring is no problem, soft notes "sound better", Evenness at 75 % "is good" | +612 dB from a pluck tilted past level | Fixed in PR 4; the rest stays as it is |
 | PR 5 | The neck "is great", the playing "sounds very natural", different from Keyboard "in a good way". Notes stay on the neck after they are done | Notes held by a key or the pedal never ended | They end when their string is still |
+| PR 6, first version | "The defaults are good". Can't hear Accent. Strings in between should be filled as an option, "otherwise it should be up to the player" | Accent moved only the level, over 37 ms, and keys' velocities worked against it | One strength per stroke, Accent changes the tone too; Fill Strings |
