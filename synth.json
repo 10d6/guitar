@@ -6,11 +6,14 @@
   "pluginCode": "Guit",
   "vendorCode": "Tend",
   "patchVersion": 1,
-  "defaultZone": { "key": [40, 83] },
+  "defaultZone": {
+    "key": [40, 83]
+  },
   "features": {
     "voices": 16,
-    "voiceModes": ["poly", "mono", "legato"],
-    "standardEnvelopes": 1,
+    "voiceModes": ["poly"],
+    "standardEnvelopes": 0,
+    "ampEnv": false,
     "standardLfos": 1,
     "modSlots": 4,
     "tempoInPatch": true,

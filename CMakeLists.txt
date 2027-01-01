@@ -14,7 +14,7 @@ set(SYNTHKIT_WASM_SIMD ON)
 add_subdirectory(synthkit)
 include(CTest)
 
-synthkit_add_synth(guitar SOURCES src/Synth.cpp src/model/Guitar.cpp src/model/Radiation.cpp)
+synthkit_add_synth(guitar SOURCES src/Synth.cpp src/model/Hands.cpp src/model/Guitar.cpp src/model/Radiation.cpp)
 
 # Tests of the model on its own (native only)
 if(NOT SYNTHKIT_WASM AND NOT SYNTHKIT_PLUGIN)
@@ -24,6 +24,9 @@ if(NOT SYNTHKIT_WASM AND NOT SYNTHKIT_PLUGIN)
   add_executable(guitar_model_test tests/model_test.cpp src/model/Guitar.cpp src/model/Radiation.cpp)
   target_compile_features(guitar_model_test PRIVATE cxx_std_20)
   add_test(NAME guitar_model COMMAND guitar_model_test "${CMAKE_CURRENT_SOURCE_DIR}")
+  add_executable(guitar_hands_test tests/hands_test.cpp src/model/Hands.cpp src/model/Guitar.cpp src/model/Radiation.cpp)
+  target_compile_features(guitar_hands_test PRIVATE cxx_std_20)
+  add_test(NAME guitar_hands COMMAND guitar_hands_test)
   add_executable(guitar_play tools/play.cpp src/model/Guitar.cpp src/model/Radiation.cpp)   # the model on its own
   target_compile_features(guitar_play PRIVATE cxx_std_20)
 endif()

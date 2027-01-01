@@ -1,0 +1,9 @@
+{
+  "synthkit": 1,
+  "synth": "acoustic-guitar",
+  "patchVersion": 1,
+  "name": "Steel",
+  "params": {
+    "guitar": 1
+  }
+}
