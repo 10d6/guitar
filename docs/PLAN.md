@@ -10,8 +10,8 @@ preview to play.
 | **1. Identity, tables, references** (done) | Scaffold, `synth.json`. `tools/tables.py` writes both guitars' strings, bodies and radiation as C++ tables, and what the research model plays as numbers | The tables regenerate identically; CI passes |
 | **2. The guitar in C++** (done) | Six strings, bridge, body and radiation in `src/model/`, without synthkit. A pluck with no delay. SIMD | It matches the research model within limits set there; energy never grows; speed is measured natively and in the browser |
 | **3. First playable guitar** (done) | Nylon and Steel, E2 to B5, played as a guitar or as a keyboard. Letting go damps a note; the pedal lets it ring. Velocity, pluck place, brightness | It plays in the preview; every note stops, in both modes. *Listening* |
-| **4. Touch and evenness** (this one) | Strings ring on by default. One smooth curve from soft to hard, level across the neck, small differences between plucks | Neighbouring notes within 1.5 dB at any velocity with Evenness up; hard strums stay out of the limiter. *Listening* |
-| **5. Fingering** | Which string and fret a key gets: hand position, string choice by keyswitch, a string per MIDI channel | Common chord shapes land on playable strings; no string is stolen while another could take the note. *Listening* |
+| **4. Touch and evenness** (done) | Strings ring on by default. One smooth curve from soft to hard, level across the neck, small differences between plucks | Neighbouring notes within 1.5 dB at any velocity with Evenness up; hard strums stay out of the limiter. *Listening* |
+| **5. Fingering** (this one) | Which string and fret a key gets: hand position, string choice by keyswitch, a string per MIDI channel. The neck on the page | Common chord shapes land on playable strings; no string is stolen while another could take the note. *Listening* |
 | **6. Strumming** | Chords spread across the strings, down and up, with speed and accent; the kit's arpeggiator for picking patterns | A strummed chord progression sounds strummed from a plain keyboard. *Listening* |
 | **7. The left hand** | Hammer-ons, pull-offs, slides, bends, vibrato | Every slur up to 5 frets lands; ±2 semitones of bend stays in tune; no clicks. *Listening* |
 | **8. Muting, harmonics, noises** | Palm mute, dead notes, natural harmonics; pick and nail noise, squeaks, perhaps buzz | Each is playable, and at zero changes nothing. *Listening* |
@@ -228,6 +228,20 @@ Measured on 31 December 2026 with throwaway scripts on the Python model at
 - **The −3 dBFS target wasn't met and was dropped.** The hardest strum peaks near −2, and six strings at the same instant at full velocity near 0, where the limiter takes up to 0.5 dB.
   Lower would leave ordinary playing too quiet. Sixteen hard low keys, or a hard steel chord with Brightness at +12, go 4 to 5 dB into it.
 
+## Learned in PR 5
+
+- **A chord played from the bottom up is the hard case.** Its first notes land on open strings that its last ones need. The lowest-fret rule of PR 3 lost
+  35 of 333 notes of barre chords that way, and none played from the top down.
+- **Plan the hand again instead of moving notes.** When a note finds no good string, the hand is planned anew for all the keys that are down. Notes that sound go
+  on as they were plucked, and only the string they count as changes; the newcomer may sound on a further copy of a string. Nothing audible moves, and 82
+  chord shapes in six orders lose no note and stay within five frets; 478 of 492 come out as the book has them.
+- **In the owner's own playing** (499 notes, the PR 4 diagnostics) the held bass G had been cut off 12 times. Now it never is. The 11 notes still cut
+  were all asked of two strings at once: no guitarist could hold them.
+- **When a string must be given up, it's the nearest note's,** not the oldest: a melody steps on over a held bass.
+- **Where a note is played depends on what came before,** as for a player: after high notes the hand stays up the neck until two seconds' rest. Position at 1st stops that.
+- Placing and plucking a note took at most 30 µs.
+- **For PR 11:** in a multi, the neck shows the voice being edited; dots of the voice before may stay on it after a switch.
+
 ## Risks
 
 | Risk | Where | If it goes wrong |
@@ -244,3 +258,4 @@ Measured on 31 December 2026 with throwaway scripts on the Python model at
 | Research, rounds 1 to 4 | Steel: "sounding a lot closer now", the rest can wait for the synth | See the research guide, §5.1 | |
 | Research, the nylon after its refit | "Nylon sounds good" | | This plan goes ahead with both |
 | PR 3 | Release is unclear: "on a guitar it would normally sustain unless the next note is on that string". Soft keys "a little bit too quiet". Keep the lower notes | 22 dB from the softest key to the hardest; the recorded players used 7 to 11 | PR 4: strings ring on; about 12 dB |
+| PR 4 | The sound cut out at high Variation. Later: Ring is no problem, soft notes "sound better", Evenness at 75 % "is good" | +612 dB from a pluck tilted past level | Fixed in PR 4; the rest stays as it is |

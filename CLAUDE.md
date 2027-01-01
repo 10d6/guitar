@@ -16,6 +16,9 @@ to achieve, and what is already known. Update it in every PR.
 - `src/Synth.cpp` connects it to the kit. The kit's voices are silent: each tells the guitar when its note starts, at what pitch
   and with what settings, and when its key (and any pedal) is up. The sound is made in `processGlobal`, so per-note matrix routes
   work only for what is read as a note starts (Position, Brightness).
+- `Hands::cost` is what makes a place on the neck good or bad; `tests/hands_test.cpp` holds it to 82 chord shapes in six orders. In `Hands`, a
+  string's `string` and `fret` are how it was plucked, and `on` is the string of the neck it counts as: they differ once the hand was planned again.
+- The neck on the page (`ui/custom.js`) hears of changes by message. Look at a screenshot after changing it: the page test doesn't see a squashed one.
 - `src/model/Even.h` is generated: run `build/guitar_even > /tmp/Even.h && cp /tmp/Even.h src/model/Even.h` after anything that
   changes how loud single notes are (tables, touch, radiation). `tests/hands_test.cpp` fails if it no longer fits.
 - `Pluck::gain` changes only the level; `Pluck::pull` also changes the tone, as more swing stretches the string more.
