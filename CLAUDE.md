@@ -11,7 +11,15 @@ to achieve, and what is already known. Update it in every PR.
 ## The model
 
 - `src/model/` is the guitar: plain C++20, no synthkit, no allocation while
-  playing. So far it holds only the tables.
+  playing. `Guitar.h` has the strings, bridge and body; `Radiation.h` what a microphone hears of them; `Simd.h` four
+  numbers at a time. Nothing in `src/Synth.cpp` uses it yet: it is still the template's (PR 3).
+- `Guitar<float>` plays; `Guitar<double>` is only for holding it to the research.
+- `tests/model_test.cpp` does that. Where a later PR improves on the research, change the limit or the reference on
+  purpose and say so, rather than loosening it.
+- `build/guitar_play` plays the model alone, and `--speed steel 12` times it. `python3 tools/listen.py
+  ../instrument-research OUT` plays one piece on both models.
+- **Very small numbers are slow,** and the browser can't flush them. Anything that can die away without being driven has
+  to be cleared (`Guitar::clear`). Check by timing a long fade, natively without flushing.
 - `src/model/Tables.h` and `tests/reference/` are generated. Never edit them:
   change `tools/tables.py` and run it. It needs a checkout of
   10d6/instrument-research (private, so CI can't run it):

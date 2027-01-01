@@ -9,14 +9,21 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
 endif()
 
+# The browser: WebAssembly SIMD (Chrome, Edge, Firefox; Safari from 16.4), for src/model/Simd.h.
+set(SYNTHKIT_WASM_SIMD ON)
 add_subdirectory(synthkit)
 include(CTest)
 
-synthkit_add_synth(guitar SOURCES src/Synth.cpp)
+synthkit_add_synth(guitar SOURCES src/Synth.cpp src/model/Guitar.cpp src/model/Radiation.cpp)
 
 # Tests of the model on its own (native only)
 if(NOT SYNTHKIT_WASM AND NOT SYNTHKIT_PLUGIN)
   add_executable(guitar_tables_test tests/tables_test.cpp)
   target_compile_features(guitar_tables_test PRIVATE cxx_std_20)
   add_test(NAME guitar_tables COMMAND guitar_tables_test "${CMAKE_CURRENT_SOURCE_DIR}")
+  add_executable(guitar_model_test tests/model_test.cpp src/model/Guitar.cpp src/model/Radiation.cpp)
+  target_compile_features(guitar_model_test PRIVATE cxx_std_20)
+  add_test(NAME guitar_model COMMAND guitar_model_test "${CMAKE_CURRENT_SOURCE_DIR}")
+  add_executable(guitar_play tools/play.cpp src/model/Guitar.cpp src/model/Radiation.cpp)   # the model on its own
+  target_compile_features(guitar_play PRIVATE cxx_std_20)
 endif()
