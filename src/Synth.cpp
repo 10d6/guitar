@@ -30,13 +30,16 @@ struct Key : Voice {
 };
 
 struct AcousticGuitar : Synth {
-  Param kind, playAs, place, bright, dynamics, even, vary, keyUp, release, ring, halfPedal;
+  Param kind, playAs, place, bright, dynamics, even, vary, keyUp, release, ring, position, string, channels, halfPedal;
+  MessageId neck, hand, ask;     // the page's fretboard: (place, string, fret, state), (fret), and the page asking for all of it
   guitar::Hands hands;
   static constexpr int kKeys = 64;
   Key* keys[kKeys] = {};
   int keyCount = 0;
   std::uint32_t ids = 0;
   std::uint64_t block = 1;
+  struct Shown { int string = -1, fret = -1, state = -1; };
+  Shown shown[guitar::Hands::places() + 1];       // what the page has been told; the last is the hand
 
   void defineParams(ParamBuilder& b) override {
     kind = b.add("guitar").name("Guitar").choices({"Nylon", "Steel"}).group("Guitar");
@@ -48,7 +51,26 @@ struct AcousticGuitar : Synth {
     vary = b.add("touch.vary").name("Variation").range(0, 200).def(60).unit("%").group("Touch");
     keyUp = b.add("hand.keyup").name("Key Up").choices({"Ring", "Lift", "Stop"}).group("Hands");
     release = b.add("hand.release").name("Stop Time").range(0.02, 1).log().def(0.1).unit("s").group("Hands").cc(72);
+    position = b.add("left.position").name("Hand Position").choices({"Auto", "1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th", "10th", "11th", "12th"}).group("Left Hand");
+    string = b.add("left.string").name("String").choices({"Auto", "6 (low E)", "5 (A)", "4 (D)", "3 (G)", "2 (B)", "1 (high E)"}).group("Left Hand");
+    channels = b.add("left.channels").name("String per Channel").toggle().group("Left Hand");
     ring = b.add("hand.ring").name("Ring").range(0, 100).def(100).unit("%").group("Hands");
+  }
+
+  void defineMessages(MessageBuilder& b) override {
+    neck = b.add("neck");
+    hand = b.add("neck.hand");
+    ask = b.add("neck.ask");
+  }
+
+  // The keyswitches (synth.json): C0 any string, then C#0 to F#0 the strings from low to high, as String's choices.
+  void processEvents(EventContext& ctx) override {
+    for (const auto& m : ctx.messages())
+      if (m.is(ask)) for (auto& s : shown) s = {};
+    for (const auto& e : ctx.in()) {
+      if (!e.keyswitch) ctx.out(e);
+      else if (e.isNoteOn()) ctx.setParam(string, static_cast<float>(e.note - 12));
+    }
   }
 
   std::unique_ptr<Voice> makeVoice() override {
@@ -103,9 +125,22 @@ void AcousticGuitar::processGlobal(GlobalContext& ctx, Buffer& io) {
   s.ring = static_cast<double>(ctx.get(ring)) / 100;
   const double down = static_cast<double>(ctx.cc(64));   // read as the kit reads it (API.md §4)
   s.pedal = ctx.on(halfPedal) ? std::clamp((down - 0.1) / 0.75, 0.0, 1.0) : down >= 0.5 ? 1.0 : 0.0;
+  s.position = ctx.choice(position);
+  s.string = ctx.choice(string) ? 6 - ctx.choice(string) : -1;
   hands.set(s);
+  const bool byChannel = ctx.on(channels);
 
+  // Keys that go down at the same moment are placed on the strings together.
+  guitar::Hands::Note notes[16];
+  Key* whose[16];
+  int count = 0, sample = -1;
+  const auto pluck = [&] {
+    hands.play(notes, count);
+    for (int i = 0; i < count; ++i) whose[i]->place = notes[i].place;
+    count = 0;
+  };
   for (const auto& e : ctx.events()) {
+    if (e.isCC(120) || e.isCC(123)) pluck();
     if (e.isCC(120)) hands.stop();
     if (e.isCC(123)) hands.hush();
     if (!e.isNoteOn()) continue;
@@ -115,10 +150,14 @@ void AcousticGuitar::processGlobal(GlobalContext& ctx, Buffer& io) {
       if (k->waiting && k->seen == block && k->note == e.note && k->channel == e.channel && (!first || k->id < first->id)) first = k;
     }
     if (!first) continue;
+    if (e.sample != sample || count == 16) pluck();
+    sample = e.sample;
     first->waiting = false;
     first->pluck.gain = static_cast<double>(e.gain);
-    first->place = hands.play(first->id, first->pitch, first->pluck);
+    whose[count] = first;
+    notes[count++] = {first->id, first->pitch, first->pluck, byChannel && e.channel < 6 ? e.channel : -1};
   }
+  pluck();
   for (int i = 0; i < keyCount; ++i) {
     Key* k = keys[i];
     if (k->seen == block && !k->up) continue;
@@ -129,6 +168,15 @@ void AcousticGuitar::processGlobal(GlobalContext& ctx, Buffer& io) {
 
   float mono[kControlBlock] = {};
   hands.render(mono, io.frames);
+
+  for (int i = 0; i <= guitar::Hands::places(); ++i) {    // tell the page what changed
+    const bool last = i == guitar::Hands::places();
+    const Shown is = last ? Shown{0, hands.hand(), 0} : Shown{hands.stringOf(i), hands.fretOf(i), hands.stateOf(i)};
+    Shown& was = shown[i];
+    if (is.state == was.state && (is.state == 0 ? !last || is.fret == was.fret : is.string == was.string && is.fret == was.fret)) continue;
+    if (last ? ctx.post(hand, {static_cast<float>(is.fret)})
+             : ctx.post(neck, {static_cast<float>(i), static_cast<float>(is.string), static_cast<float>(is.fret), static_cast<float>(is.state)})) was = is;
+  }
   constexpr float kLevel[] = {0.0141f, 0.0224f};   // nylon, steel: a hard E chord peaks near -3 dBFS, and both are about as loud
   for (int i = 0; i < io.frames; ++i) io.add(i, kLevel[s.guitar] * mono[i]);
 }

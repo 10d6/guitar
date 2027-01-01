@@ -1,8 +1,15 @@
 // The player's hands: which string a note gets, how hard it is plucked, and what stops it.
 //
-// As a Guitar there are six strings with a note on each, and a new note takes another's string only if no free one can
-// play it. As a Keyboard a note that finds no free string gets a further copy of one, on the same bridge, which leaves once
-// it is still. Either way a chord a guitar can play gets the same strings.
+// A note goes where a guitarist would put it: near where the hand already is, within reach of the fingers that are down,
+// low on the neck and on open strings where nothing speaks against it. Notes that start together are placed together.
+//
+// Keys come one at a time, and a chord's first notes can sit on strings its last ones need. Then the hand is planned again
+// for all the keys that are down. A note that sounds goes on just as it was plucked; only the string it counts as changes.
+// So a chord a guitarist could hold keeps all its notes, in whatever order they come.
+//
+// As a Guitar there are six strings with a note on each, and a new note takes a held note's string only if no other can
+// play it. As a Keyboard it then gets a further copy of a string, on the same bridge, which leaves once it is still. Either
+// way a chord a guitar can play gets the same strings.
 //
 // Plain C++ on top of Guitar.h; nothing allocates after prepare().
 #pragma once
@@ -37,6 +44,8 @@ class Hands {
     bool rest = false;         // the hand rests on the strings: all stop but those whose keys are down
     double even = 0;           // 0 to 1: how far notes are brought to the same loudness, and strings to the same tone
     double vary = 0;           // 0 to 1: how much one pluck differs from the next
+    int position = 0;          // the fret the first finger stays at; 0: the hand goes where the notes are
+    int string = -1;           // every note on this string, if it has it: 0 (the highest) to 5; -1: wherever fits
   };
   static constexpr double kLowest = 40, kHighest = 83;                     // E2 to B5, a guitar's
   static constexpr double kLowestKey = 28, kHighestKey = 96;               // E1 to C7, as a keyboard
@@ -44,22 +53,30 @@ class Hands {
   void prepare(double sampleRate);      // allocates
   void set(const Settings& s);          // another guitar, or another way to play, fades what sounds and starts afresh
 
-  // Plucks a note, a MIDI pitch. Returns its string's place, or -1 if this guitar hasn't got it. `id` is never 0.
-  int play(std::uint32_t id, double pitch, const Pluck& p);
+  // A note to pluck: a MIDI pitch, and the string it must be on (-1: any; one that hasn't got it is passed over). `id` is never
+  // 0. `place` becomes its string's place, or -1 if this guitar hasn't got the note.
+  struct Note { std::uint32_t id; double pitch; Pluck pluck; int string = -1; int place = -1; };
+  void play(Note* notes, int count);    // notes that start together: 16 at most
+  int play(std::uint32_t id, double pitch, const Pluck& p) { Note n{id, pitch, p}; play(&n, 1); return n.place; }
   void letGo(int place, std::uint32_t id);
   bool sounds(int place, std::uint32_t id) const { return place >= 0 && strings_[place].id == id; }   // false once it's still, or taken
   void stop();                          // all sound: fades within a few milliseconds
   void hush();                          // all notes off: the hand stops every string, until each is played again
   void render(float* out, int frames);  // ADDS
 
-  int stringOf(int place) const { return strings_[place].string; }
-  int fretOf(int place) const { return strings_[place].fret; }
+  // Where the hand has it: how it was plucked can differ, when the hand was planned again since.
+  int stringOf(int place) const { return strings_[place].on >= 0 ? strings_[place].on : strings_[place].string; }
+  int fretOf(int place) const { return strings_[place].on >= 0 ? fretAt(strings_[place].on, strings_[place].pitch) : strings_[place].fret; }
+  int stateOf(int place) const { return !strings_[place].id ? 0 : strings_[place].held ? 2 : 1; }   // still; ringing; its key is down
+  int hand() const { return now_.position ? now_.position : hand_; }                                // the first finger's fret
+  static constexpr int places() { return kPlaces; }
 
  private:
   static constexpr int kPlaces = Guitar<float>::kMaxStrings, kOwn = Guitar<float>::kStrings;
   struct String {
     std::uint32_t id = 0;            // the note on it, until it's still; 0: nobody plays it
-    int string = 0, fret = 0;
+    int string = 0, fret = 0;        // as it was plucked
+    int on = -1;                     // the string of the neck it counts as, -1: none
     bool held = false;
     bool hushed = false;
     std::uint64_t since = 0;
@@ -67,8 +84,21 @@ class Hands {
     double soon = 0, loss = 0;       // what rests on the string now, by way of `soon`, so that a hand lands gently
   };
 
+  // The neck as a note finds it, and where it could go.
+  struct Neck { int at[kOwn] = {-1, -1, -1, -1, -1, -1};   // the place whose note counts as this string
+    bool taken[kOwn] = {}; bool held[kOwn] = {}; int fret[kOwn] = {}; int hand = 1; double since[kOwn] = {}; double newest = 0; };
+  struct Spot { int string = -1, fret = 0; bool spare = false; };
+  struct Plan { Spot spot[16]; double cost = 1e30; };
+
   void swap();
-  int choose(double pitch);
+  Neck look() const;
+  int fretAt(int string, double pitch) const;
+  double cost(const Neck& n, int string, int fret) const;
+  static void put(Neck& n, int string, int fret, bool stays);
+  void search(const Note* const* notes, int count, int at, const Neck& n, double soFar, Plan& now, Plan& best, int& budget) const;
+  int spare() const;
+  bool again(Note& n, double stuck);
+  void pluck(Note& n, const Spot& spot);
   void rest(int place);
 
   Settings now_;
@@ -78,6 +108,8 @@ class Hands {
   String strings_[kPlaces];
   std::uint64_t order_ = 0;
   int count_ = 0, look_ = 0;
+  int hand_ = 1;                        // the fret the first finger is at
+  double idle_ = 0;                     // s since the last pluck
 };
 
 }  // namespace guitar

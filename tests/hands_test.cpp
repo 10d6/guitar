@@ -68,8 +68,9 @@ int main() {
     p.run(0.1);
     const auto f = p.on(41);
     check(e.place == f.place && !p.sounds(e) && p.sounds(f), "F2 takes E2's string: nothing else can play it");
-    const auto a = p.on(45), b = p.on(47);
-    check(p.sounds(a) && p.sounds(b) == true && a.place != b.place, "B2 over a held A2 goes elsewhere, or takes the oldest string that has it");
+    Player q(0, false);
+    const auto bass = q.on(43), b = q.on(47), c = q.on(48);   // three notes, and only two strings that have them
+    check(q.sounds(bass) && !q.sounds(b) && q.sounds(c), "C3 over B2 and a held G2 takes the B's string, not the bass's");
   }
   {  // common chords: every note its own string
     const std::vector<std::vector<int>> chords = {{40, 47, 52, 56, 59, 64}, {45, 52, 57, 60, 64}, {48, 52, 55, 60, 64}, {50, 57, 62, 66}, {43, 47, 50, 55, 59, 67}, {41, 48, 53, 57, 60, 65}, {45, 52, 57, 61, 64}, {47, 54, 59, 62, 66}};
@@ -233,6 +234,71 @@ int main() {
     p.run(0.5);
     fresh.run(0.5);
     check(std::abs(p.level(0, 0.5) - fresh.level(0, 0.5)) < 3, "after an impossible pluck the next note is as loud as ever: dB apart", p.level(0, 0.5) - fresh.level(0, 0.5));
+  }
+  {  // chords as a guitarist fingers them: every note stays, within reach, whatever order the keys come in
+    struct Shape { const char* name; int fret[6]; bool moves; };   // from string 6 to 1; -1: not played
+    const std::vector<Shape> shapes = {
+        {"E", {0, 2, 2, 1, 0, 0}, true}, {"Em", {0, 2, 2, 0, 0, 0}, true}, {"E7", {0, 2, 0, 1, 0, 0}, true}, {"A", {-1, 0, 2, 2, 2, 0}, true}, {"Am", {-1, 0, 2, 2, 1, 0}, true},
+        {"A7", {-1, 0, 2, 0, 2, 0}, true}, {"D", {-1, -1, 0, 2, 3, 2}, true}, {"Am7", {-1, 0, 2, 0, 1, 0}, false}, {"Dm", {-1, -1, 0, 2, 3, 1}, false}, {"D7", {-1, -1, 0, 2, 1, 2}, false},
+        {"C", {-1, 3, 2, 0, 1, 0}, false}, {"C7", {-1, 3, 2, 3, 1, 0}, false}, {"Cmaj7", {-1, 3, 2, 0, 0, 0}, false}, {"Cadd9", {-1, 3, 2, 0, 3, 0}, false}, {"G", {3, 2, 0, 0, 0, 3}, false},
+        {"G7", {3, 2, 0, 0, 0, 1}, false}, {"Fmaj7", {-1, -1, 3, 2, 1, 0}, false}, {"B7", {-1, 2, 1, 2, 0, 2}, false}, {"Dsus4", {-1, -1, 0, 2, 3, 3}, false}};
+    int lost = 0, wide = 0, same = 0, all = 0, differ = 0;
+    std::uint32_t dice = 1;
+    for (const auto& shape : shapes)
+      for (int up = 0; up <= (shape.moves ? 9 : 0); ++up)
+        for (int way = 0; way < 6; ++way) {                        // low to high, high to low, three shuffles, together
+          std::vector<int> keys;
+          for (int i = 0; i < 6; ++i) if (shape.fret[i] >= 0) keys.push_back(kGuitars[0].strings[5 - i].midi + shape.fret[i] + up);
+          if (way == 1) std::reverse(keys.begin(), keys.end());
+          if (way >= 2 && way < 5) for (std::size_t i = keys.size() - 1; i > 0; --i) { dice = dice * 1664525 + 1013904223; std::swap(keys[i], keys[(dice >> 16) % (i + 1)]); }
+          Player p(0, false), k(0, true);
+          Hands::Note n[6], m[6];
+          for (std::size_t i = 0; i < keys.size(); ++i) n[i] = m[i] = {static_cast<std::uint32_t>(i + 1), static_cast<double>(keys[i]), touch(kGuitars[0], 0.5)};
+          if (way == 5) { p.hands->play(n, static_cast<int>(keys.size())); k.hands->play(m, static_cast<int>(keys.size())); }
+          else for (std::size_t i = 0; i < keys.size(); ++i) { p.hands->play(&n[i], 1); k.hands->play(&m[i], 1); }
+          int low = 99, high = 0, as = 0;
+          for (std::size_t i = 0; i < keys.size(); ++i) {
+            if (!p.hands->sounds(n[i].place, n[i].id)) { ++lost; continue; }
+            const int f = p.hands->fretOf(n[i].place), s = p.hands->stringOf(n[i].place);
+            if (f) { low = std::min(low, f); high = std::max(high, f); }
+            as += shape.fret[5 - s] >= 0 && shape.fret[5 - s] + up == f;
+          }
+          ++all;
+          wide += high - low > 4;
+          same += as == static_cast<int>(keys.size());
+          p.run(0.02);
+          k.run(0.02);
+          differ += p.sound != k.sound;
+        }
+    check(!lost, "chord shapes up the neck, in six orders: notes lost", lost);
+    check(!wide, "    chords stretched past five frets", wide);
+    check(same > all * 9 / 10, "    exactly the book's fingering, of 492", same);
+    check(!differ, "    chords that differ played as a keyboard", differ);
+  }
+  {  // asked-for strings and places on the neck
+    Player p(0, false);
+    p.s.string = 3;
+    p.run(0.001);
+    const auto n = p.on(57), low = p.on(43);
+    check(p.hands->stringOf(n.place) == 3 && p.hands->fretOf(n.place) == 7, "String 4 (D): A3 is at its 7th fret", p.hands->fretOf(n.place));
+    check(p.hands->stringOf(low.place) == 5, "    and a note it hasn't got goes where it can");
+    Player q(0, false);
+    q.s.position = 7;
+    q.run(0.001);
+    int inside = 0, far = 0;                // D#3, G#3, C#4 and A#4 are a fret outside it on any string
+    for (int m = 47; m <= 74; ++m) { const auto k = q.on(m); const int f = q.hands->fretOf(k.place); inside += f >= 7 && f <= 10; far += f < 6 || f > 11; q.off(k); q.run(0.01); }
+    check(inside == 24 && !far, "7th position: 24 of the notes from B2 to D5 are within its four frets, the others one outside", inside);
+    Hands::Note c{9999, 64, touch(kGuitars[0], 0.5), 2};
+    Player r(0, false);
+    r.hands->play(&c, 1);
+    check(r.hands->stringOf(c.place) == 2 && r.hands->fretOf(c.place) == 9, "a note sent to string 3: E4 at its 9th fret", r.hands->fretOf(c.place));
+  }
+  {  // the hand goes up the neck with the notes, and comes back after a rest
+    Player p(0, false);
+    for (int m : {72, 74, 76}) { const auto n = p.on(m); p.run(0.1); p.off(n); }
+    const int up = p.hands->hand();
+    p.run(2.5);
+    check(up >= 7 && p.hands->hand() == 1, "after E5 the hand is at fret", up);
   }
   if (failures) std::printf("%d FAILED\n", failures); else std::printf("OK\n");
   return failures != 0;

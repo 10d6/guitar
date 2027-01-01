@@ -18,9 +18,15 @@ room are still to come: see [the plan](docs/PLAN.md).
   Unzip it and follow `INSTALL.md` inside. Tagging a version (`v0.2.0`)
   publishes them as a release.
 
-**Play As:** *Guitar* has a guitar's limits: six strings with one note on each, from E2 to B5. A new note takes another
-note's string only if no free string can play it. *Keyboard* has none of them: up to 16 notes together, as close or as low as
+**Play As:** *Guitar* has a guitar's limits: six strings with one note on each, from E2 to B5. A new note takes a
+held note's string only if the hand can't hold them all. *Keyboard* has none of them: up to 16 notes together, as close or as low as
 you like, from E1 to C7. A chord a guitar can play sounds the same in both.
+
+**The left hand** puts notes where a guitarist would: near where it already is, and within reach of the other keys you hold. A chord
+a guitarist could hold keeps all its notes, in whatever order you press them. *Position* keeps the hand at one place on the
+neck. *String* puts every note on one string; the keys C0 to F#0 switch it (C0: any string, then low to high). *String per
+Channel* is for guitar controllers and parts written by string: MIDI channels 1 to 6 are the strings from high to low. The neck
+on the page shows it all.
 
 **Key Up** is what happens when you let go of a key. *Ring*, the default, is a guitar's way: the string sounds until it dies
 away or its next note. *Lift* takes the finger off, so a fretted note stops and an open string rings on. *Stop* stops the note,

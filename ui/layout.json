@@ -12,7 +12,7 @@
         },
         {
           "param": "play.as",
-          "info": "Guitar: six strings with one note on each, E2 to B5. A new note takes another note's string only if no free string can play it. Keyboard: any notes sound together, up to 16, from E1 to C7. A chord a guitar can play sounds the same in both."
+          "info": "Guitar: six strings with one note on each, E2 to B5. Notes go where a guitarist would put them, and one takes a held note's string only if the hand can't hold them all. Keyboard: any notes sound together, up to 16, from E1 to C7. A chord a guitar can play sounds the same in both."
         }
       ]
     },
@@ -61,6 +61,36 @@
         {
           "param": "hand.ring",
           "info": "How freely the strings you aren't playing ring along with the others. At 0 the hand rests on them."
+        }
+      ]
+    },
+    {
+      "title": "Left Hand",
+      "controls": [
+        {
+          "param": "left.position",
+          "label": "Position",
+          "type": "menu",
+          "info": "Where on the neck the hand is. Auto: it goes where the notes are, and back to the first fret after a rest. A number keeps the first finger at that fret, so notes are played there when they can be: higher is rounder and darker, with fewer open strings."
+        },
+        {
+          "param": "left.string",
+          "type": "menu",
+          "info": "Puts every note on one string, if that string has it. The keys C0 to F#0 switch it: C0 is Auto, then the strings from low to high."
+        },
+        {
+          "param": "left.channels",
+          "info": "For guitar controllers and for writing parts by string: a note on MIDI channel 1 is played on the first string (high E), on channel 2 on the second, and so on to 6. Other channels are as usual."
+        }
+      ]
+    },
+    {
+      "title": "Neck",
+      "wide": true,
+      "info": "What the left hand is doing. Filled: the key is down. Ring: the string rings on. The bar is where the hand is.",
+      "controls": [
+        {
+          "type": "neck"
         }
       ]
     },

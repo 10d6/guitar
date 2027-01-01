@@ -9,6 +9,19 @@
   "defaultZone": {
     "key": [40, 83]
   },
+  "keyswitches": {
+    "lo": 12,
+    "hi": 18,
+    "names": {
+      "12": "Any string",
+      "13": "String 6 (low E)",
+      "14": "String 5 (A)",
+      "15": "String 4 (D)",
+      "16": "String 3 (G)",
+      "17": "String 2 (B)",
+      "18": "String 1 (high E)"
+    }
+  },
   "features": {
     "voices": 16,
     "voiceModes": ["poly"],
