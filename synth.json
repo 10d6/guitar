@@ -11,7 +11,7 @@
   },
   "keyswitches": {
     "lo": 12,
-    "hi": 18,
+    "hi": 27,
     "names": {
       "12": "Any string",
       "13": "String 6 (low E)",
@@ -19,7 +19,11 @@
       "15": "String 4 (D)",
       "16": "String 3 (G)",
       "17": "String 2 (B)",
-      "18": "String 1 (high E)"
+      "18": "String 1 (high E)",
+      "24": "Strum down",
+      "25": "Strum down, low strings",
+      "26": "Strum up",
+      "27": "Strum up, high strings"
     }
   },
   "features": {
@@ -32,6 +36,7 @@
     "tempoInPatch": true,
     "multi": true,
     "counter": false,
-    "echo": false
+    "echo": false,
+    "arp": true
   }
 }

@@ -5,7 +5,7 @@ strings that share one bridge and a resonating body. It is a synth built on
 [synthkit](https://github.com/10d6/synthkit), and runs in the browser and as a
 VST3 / AU plugin.
 
-**Status:** playable: nylon and steel, as a guitar or as a keyboard. Strumming, slurs, bends, muting, microphones and a
+**Status:** playable: nylon and steel, as a guitar or as a keyboard, with strumming. Slurs, bends, muting, microphones and a
 room are still to come: see [the plan](docs/PLAN.md).
 
 ## Playing it
@@ -27,6 +27,12 @@ a guitarist could hold keeps all its notes, in whatever order you press them. *P
 neck. *String* puts every note on one string; the keys C0 to F#0 switch it (C0: any string, then low to high). *String per
 Channel* is for guitar controllers and parts written by string: MIDI channels 1 to 6 are the strings from high to low. The neck
 on the page shows it all.
+
+**Strumming:** hold a chord and press a strum key. C2 strums down and D2 up; C#2 is a downstroke over the chord's lower half, D#2 an
+upstroke over its upper half. C1 to D#1 do the same, and are the ones to use as a Keyboard, which plays C2 to D#2 as notes. With *Chord
+Keys* at *Silent* the keys only hold the chord, like a left hand. *Strum Time* is the time from string to string, and *Accent* makes a
+stroke louder towards its end or its start. *Auto Strum* strums chords as you play them; every note then sounds later by *Chord Wait*.
+The arpeggiator picks the chord you hold, and turns strumming off.
 
 **Key Up** is what happens when you let go of a key. *Ring*, the default, is a guitar's way: the string sounds until it dies
 away or its next note. *Lift* takes the finger off, so a fretted note stops and an open string rings on. *Stop* stops the note,
@@ -74,6 +80,9 @@ The strings and bodies are taken from, or fitted starting from, two papers, both
   guitar models," *Acta Acustica united with Acustica* 98:475–486 (2012), doi:10.3813/AAA.918531.
 - S. Carcagno, R. Bucknall, J. Woodhouse, C. Fritz & C. J. Plack, "Effect of back wood choice on the perceived
   quality of steel-string acoustic guitars," *JASA* 144:3533–3547 (2018), doi:10.1121/1.5084735.
+
+The timing of strums is measured from the annotations of GuitarSet (CC BY 4.0): Q. Xi, R. M. Bittner, J. Pauwels, X. Ye & J. P. Bello,
+"GuitarSet: a dataset for guitar transcription," ISMIR (2018), doi:10.5281/zenodo.3371780.
 
 The steel guitar was then fitted to measurements of the
 [Meta Steel Guitar](https://github.com/facebookincubator/Meta-open-sound) (CC0), and the nylon one to

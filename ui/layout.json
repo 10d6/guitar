@@ -85,6 +85,32 @@
       ]
     },
     {
+      "title": "Strum",
+      "info": "Hold a chord and press a strum key. C2: down. D2: up. C#2: down, the chord's lower half. D#2: up, its upper half. Press harder for louder. C1 to D#1 do the same, and are the ones to use as a Keyboard, which plays C2 to D#2 as notes. With the arpeggiator on, strumming is off.",
+      "controls": [
+        {
+          "param": "strum.keys",
+          "info": "Play: a chord sounds as you press it, and strum keys play it again. Silent: keys only hold the chord, like a left hand, and only the strum keys sound it."
+        },
+        {
+          "param": "strum.time",
+          "info": "From one string to the next. Real players: about 7 ms, mostly 3 to 17. Variation (under Touch) makes the gaps uneven."
+        },
+        {
+          "param": "strum.accent",
+          "info": "Above 0 a stroke gets louder as it crosses the strings, below 0 softer."
+        },
+        {
+          "param": "strum.auto",
+          "info": "Chords are strummed as you play them, with no strum key. Every note then sounds later by Chord Wait. Alternate: down, up, down, and down again after a rest."
+        },
+        {
+          "param": "strum.wait",
+          "info": "How long Auto Strum waits for the rest of a chord. Raise it if your chords come apart, lower it for less delay."
+        }
+      ]
+    },
+    {
       "title": "Neck",
       "wide": true,
       "info": "What the left hand is doing. Filled: the key is down. Ring: the string rings on. The bar is where the hand is.",
@@ -96,6 +122,13 @@
     },
     {
       "kit": "voices"
+    },
+    {
+      "kit": "arp"
+    },
+    {
+      "kit": "arpPattern",
+      "wide": true
     },
     {
       "kit": "lfo1",
@@ -129,6 +162,20 @@
         ]
       },
       "why": "Nothing stops the strings with Key Up at Ring, except the soft pedal."
+    },
+    "strum.wait": {
+      "when": {
+        "param": "strum.auto",
+        "isNot": "Off"
+      },
+      "why": "Only Auto Strum waits for a chord."
+    },
+    "strum.keys": {
+      "when": {
+        "param": "strum.auto",
+        "is": "Off"
+      },
+      "why": "Auto Strum plays the chord as you press it."
     }
   }
 }

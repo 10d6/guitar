@@ -12,7 +12,7 @@ preview to play.
 | **3. First playable guitar** (done) | Nylon and Steel, E2 to B5, played as a guitar or as a keyboard. Letting go damps a note; the pedal lets it ring. Velocity, pluck place, brightness | It plays in the preview; every note stops, in both modes. *Listening* |
 | **4. Touch and evenness** (done) | Strings ring on by default. One smooth curve from soft to hard, level across the neck, small differences between plucks | Neighbouring notes within 1.5 dB at any velocity with Evenness up; hard strums stay out of the limiter. *Listening* |
 | **5. Fingering** (done) | Which string and fret a key gets: hand position, string choice by keyswitch, a string per MIDI channel. The neck on the page | Common chord shapes land on playable strings; no string is stolen while another could take the note. *Listening* |
-| **6. Strumming** | Chords spread across the strings, down and up, with speed and accent; the kit's arpeggiator for picking patterns | A strummed chord progression sounds strummed from a plain keyboard. *Listening* |
+| **6. Strumming** (this one; #7 on GitHub) | Chords spread across the strings, down and up, with speed and accent; the kit's arpeggiator for picking patterns | A strummed chord progression sounds strummed from a plain keyboard. *Listening* |
 | **7. The left hand** | Hammer-ons, pull-offs, slides, bends, vibrato | Every slur up to 5 frets lands; ±2 semitones of bend stays in tune; no clicks. *Listening* |
 | **8. Muting, harmonics, noises** | Palm mute, dead notes, natural harmonics; pick and nail noise, squeaks, perhaps buzz | Each is playable, and at zero changes nothing. *Listening* |
 | **9. Mics, room, level** | A pair of modelled mics, synthkit's reverb and EQ | As loud as the horn on a default line; the default place keeps the approved tone. *Listening* |
@@ -94,9 +94,17 @@ goes back to instrument-research.
 - Later, if wanted: capo and drop tunings.
 
 ### 6. Strumming
-- Two ways in: keys played together are spread by the strum, and a strum key replays the held chord down or up.
-- **Spreading needs the whole chord, and keys arrive over some milliseconds.** Waiting for it adds delay, so strumming is a mode, off by default.
-- Delay per string, its evenness and the level spread are guesses in the research. GuitarSet (CC BY 4.0) could supply them, if it can be fetched.
+- Two ways in, the owner's choice: strum keys by default, and Auto Strum, off by default, as it has to wait for the chord (25 ms).
+- **Strum keys are C2 to D#2 as a Guitar,** just under its lowest note, so they're in reach on a small keyboard. They aren't keyswitches of the kit:
+  a Keyboard plays those keys as notes, and keyswitches skip a multi's zones. C1 to D#1 are, and strum in both.
+- **Measured from GuitarSet's annotations** (180 accompaniments, six players; 2895 strokes over four or more neighbouring strings): 7.4 ms per string
+  down, 7.5 up, the middle 90 % 3.4 to 17; players' own medians 5.5 to 13. Gaps within a stroke differ by 0.46 of their size. Downstrokes are 73 %.
+  No stroke of more than 60 ms between two strings was counted, and the annotations have no loudness: Accent is the player's, and 0.
+- **A note must never end, or start again, in the sample it started in.** The kit puts note-offs before note-ons in each sample, so the end is lost and
+  the note stays on. Random playing found it; `tests/strum_test.cpp` now orders events as the kit does.
+- Nothing strums while the arpeggiator or sequencer is on: it plays the keys then.
+- A preset with silent keys can't be a factory preset: the kit's check wants a sound from every key.
+- Left for later: filling a three-note chord out to a guitar's six strings; muted strokes (PR 8).
 
 ### 7. The left hand
 - The riskiest engine work: today a string can only change length at rest. Try it in a lab tool first.
