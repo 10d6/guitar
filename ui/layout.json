@@ -93,6 +93,10 @@
         {
           "param": "left.slide",
           "info": "How long a slide takes, whatever its distance. The pitch goes in steps, fret by fret, as on a real neck."
+        },
+        {
+          "param": "left.squeak",
+          "info": "The finger's noise along a wound string as it slides: the faster, the higher and louder. Plain strings don't squeak (1 and 2 on steel, 1 to 3 on nylon). 0: none."
         }
       ]
     },
@@ -113,6 +117,20 @@
         {
           "param": "vibrato.rate",
           "info": "Swings per second."
+        }
+      ]
+    },
+    {
+      "title": "Muting",
+      "info": "Hold B1 for harmonics or A#1 for a palm mute, beside the strum keys (as a Keyboard: B0 and A#0).",
+      "controls": [
+        {
+          "param": "right.palm",
+          "info": "The side of the plucking hand on the strings by the bridge: short, dark notes. 50% is how most players do it, 30% is light, 100% nearly a thud. It mutes ringing strings too. The key A#1 mutes at 50% while you hold it."
+        },
+        {
+          "param": "right.harmonics",
+          "info": "A finger touches the string lightly as it is plucked, so only part of it rings, like a bell. Octave: touched half way, the note sounds an octave above the key. Octave + 5th: at a third. 2 Octaves: at a quarter. The key B1 makes octaves while you hold it."
         }
       ]
     },
@@ -240,6 +258,13 @@
         "above": 0
       },
       "why": "Only for Always."
+    },
+    "left.squeak": {
+      "when": {
+        "param": "left.slur",
+        "is": "Slide"
+      },
+      "why": "Only slides squeak: set Slurs to Slide."
     }
   }
 }

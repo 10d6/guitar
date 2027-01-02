@@ -21,6 +21,9 @@ constexpr double kHammerReach = 5.5, kSlideReach = 12.5;     // semitones
 constexpr double kComesBack = 0.02;        // s: two keys let go this close together were let go at once
 constexpr double kTap = 0.36, kPullOff = 0.5;                // of the pull a pluck as hard would have
 constexpr double kPassing = 0.42, kArriving = 1.05;          // of a hammer-on: a sliding finger at each fret it passes, and where it stops
+constexpr double kTouch = 360, kTouches = 0.3, kLifts = 0.05;    // 1/s, s, s: a harmonic's finger, until it lifts and while it does
+constexpr double kHarmonicDb[5] = {0, 0, -0.5, 6.5, 8.5};         // players pluck the higher ones harder
+constexpr double kPalmDullDb = 9, kUsualPalm = 200;              // a pluck under the palm is rounder: dB off its highs, at this 1/s
 constexpr double kGoesBack = 0.01;         // s: a bent string that was let go, following the wheel back
 constexpr double kUsualPlace = 0.12;      // m from the bridge, where a touch's pull is meant for
 constexpr double kFurthest = 0.56;        // of the string's length from the bridge: no further than past the middle
@@ -302,6 +305,9 @@ void Hands::pluck(Note& n, const Spot& spot) {
   s.soon = s.loss = 0;
   Guitar<float>& g = guitars_[playing_];
   g.fret(place, s.string, s.fret, pitch + s.bend);
+  g.palm(place, palm_);
+  s.touched = now_.harmonic ? kTouches + kLifts : 0;
+  if (now_.harmonic) g.touch(place, kGuitars[now_.guitar].length / std::exp2(s.fret / 12.0) / now_.harmonic, kTouch);
   // The fingers pull about as hard wherever they are, and near the bridge that moves the string less far.
   const double length = kGuitars[now_.guitar].length / std::exp2(s.fret / 12.0), most = kFurthest * length;
   const double wander = now_.vary > 0 ? std::exp(now_.vary * kVaryPlace * chance(order_, 0)) : 1;
@@ -319,6 +325,8 @@ void Hands::pluck(Note& n, const Spot& spot) {
     q.angle = std::clamp(q.angle + now_.vary * kVaryAngle * chance(order_, 3), kFlattest, kSteepest);
     q.gain *= std::sin(p.angle * kRadian) / std::sin(q.angle * kRadian);      // the bridge hears the up-and-down part: how it dies away changes, not how loud it is
   }
+  if (palm_ > 0) q.touchDb -= kPalmDullDb * std::min(1.5, std::sqrt(palm_ / kUsualPalm));
+  q.gain *= std::pow(10.0, kHarmonicDb[now_.harmonic] / 20);
   g.pluck(place, q);
 }
 
@@ -336,7 +344,7 @@ bool Hands::waits(int place, std::uint32_t id) const {
 
 // A new key slurs from the last one still down, if its string has the note near enough, and neither is part of a chord.
 bool Hands::slur(const Note& n) {
-  if (now_.slurs == Slurs::Off) return false;
+  if (now_.slurs == Slurs::Off || now_.harmonic) return false;
   int place = -1, held = 0;
   for (int i = 0; i < kPlaces; ++i) {
     const String& s = strings_[i];
@@ -400,6 +408,7 @@ void Hands::finger(int place, int fret, double share) {
     how.pull = &leaves;
   }
   s.now = fret;
+  s.touched = 0;
   guitars_[playing_].slur(place, fret, pitch + s.bend, how);
 }
 
@@ -531,6 +540,9 @@ void Hands::render(float* out, int frames) {
     g.damp(i, loss);
   }
 
+  palm_ += (now_.palm - palm_) * near;
+  if (std::abs(now_.palm - palm_) < 0.01 * (now_.palm + 1)) palm_ = now_.palm;
+  for (int i = 0; i < kPlaces; ++i) if (g.has(i)) g.palm(i, palm_);
   const double back = 1 - std::exp(-frames / (kGoesBack * rate_));
   for (int i = 0; i < kPlaces; ++i) {                                      // the left hand
     String& s = strings_[i];
@@ -542,10 +554,18 @@ void Hands::render(float* out, int frames) {
       s.id = b.id;
       move(i, b.pitch);
     }
+    if (s.touched > 0) {
+      s.touched = std::max(0.0, s.touched - frames / rate_);
+      if (s.touched < kLifts) g.lift(i, kTouch * s.touched / kLifts);
+    }
     if (s.slid < 1) {                                                      // a fretted string changes note at each fret it is slid over
+      const auto finger = [&] { return s.from + (s.fret - s.from) * s.slid * s.slid * (3 - 2 * s.slid); };
+      const double was = finger();
       s.slid = std::min(1.0, s.slid + frames / (rate_ * std::max(0.005, now_.slide)));
-      const int at = s.from + static_cast<int>(std::lround((s.fret - s.from) * s.slid * s.slid * (3 - 2 * s.slid)));
-      if (at != s.now) finger(i, at, at == s.fret ? kArriving : kPassing);
+      const double is = finger(), moved = kGuitars[now_.guitar].length * std::abs(std::exp2(-was / 12) - std::exp2(-is / 12));
+      if (now_.squeak > 0) g.scrape(i, s.slid < 1 ? moved * rate_ / frames : 0, frames / rate_, now_.squeak);
+      const int at = static_cast<int>(std::lround(is));
+      if (at != s.now) this->finger(i, at, at == s.fret ? kArriving : kPassing);
     }
     double bent = s.want;
     if (!s.held) bent = std::abs(now_.wheel) < std::abs(s.bend) ? s.bend + (now_.wheel - s.bend) * back : s.bend;

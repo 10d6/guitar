@@ -51,6 +51,9 @@ class Hands {
     Slurs slurs = Slurs::Off;  // what a key does that goes down while the last one is held, near enough for the same string
     double slide = 0.12;       // s a slide takes
     double slurDb = 0;         // how hard fingers land, pull off and slide
+    double palm = 0;           // 1/s: how hard the side of the plucking hand rests on the strings by the bridge (Guitar::palm)
+    int harmonic = 0;          // notes are plucked while a finger touches the string at this share of its length: 2 (an octave up), 3, 4; 0: none
+    double squeak = 0;         // N per m/s: how loud a finger is along a wound string
     double wheel = 0;          // semitones: where the pitch wheel is, for strings that were let go bent
   };
   static constexpr double kLowest = 40, kHighest = 83;                     // E2 to B5, a guitar's
@@ -103,6 +106,7 @@ class Hands {
     int from = 0;
     double slid = 1;                 // 0 to 1: how far
     Pluck last;
+    double touched = 0;              // s left of a finger that touches it for a harmonic
     double soon = 0, loss = 0;       // what rests on the string now, by way of `soon`, so that a hand lands gently
   };
 
@@ -135,6 +139,7 @@ class Hands {
   std::uint64_t order_ = 0;
   int count_ = 0, look_ = 0;
   int hand_ = 1;                        // the fret the first finger is at
+  double palm_ = 0;                     // as it is now: a hand takes a moment to land
   double idle_ = 0;                     // s since the last pluck
 };
 

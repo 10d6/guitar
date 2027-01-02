@@ -6,7 +6,7 @@ strings that share one bridge and a resonating body. It is a synth built on
 VST3 / AU plugin.
 
 **Status:** playable: nylon and steel, as a guitar or as a keyboard, with strumming,
-slurs, slides, bends and vibrato. Muting, harmonics, microphones and a room are still to come: see [the plan](docs/PLAN.md).
+slurs, slides, bends, vibrato, palm mutes and harmonics. Microphones and a room are still to come: see [the plan](docs/PLAN.md).
 
 ## Playing it
 
@@ -38,6 +38,10 @@ The arpeggiator picks the chord you hold, and turns strumming off.
 **The left hand:** the pitch wheel bends and the mod wheel adds vibrato. With *Slurs* at *Hammer*, a key pressed while the last one is
 still down is tapped on, or pulled off to, when it is within five semitones on the same string; let go of it and the first note comes
 back. With *Slide* the finger slides there instead, up to an octave. G0, G#0 and A0 switch between plucked, Hammer and Slide.
+
+**Muting and harmonics:** *Palm Mute* rests the plucking hand on the strings by the bridge: 50 % is how most players do it. *Harmonics*
+touches the string as it is plucked, for a note an octave, an octave and a fifth, or two octaves above the key. Hold A#1 to palm-mute and
+B1 for octaves, next to the strum keys (as a Keyboard, A#0 and B0). *Squeak* is the finger's noise on wound strings as it slides.
 
 **Key Up** is what happens when you let go of a key. *Ring*, the default, is a guitar's way: the string sounds until it dies
 away or its next note. *Lift* takes the finger off, so a fretted note stops and an open string rings on. *Stop* stops the note,
@@ -88,6 +92,11 @@ The strings and bodies are taken from, or fitted starting from, two papers, both
 
 The timing of strums, and the depth and speed of vibrato, are measured from the annotations of GuitarSet (CC BY 4.0): Q. Xi, R. M. Bittner, J. Pauwels, X. Ye & J. P. Bello,
 "GuitarSet: a dataset for guitar transcription," ISMIR (2018), doi:10.5281/zenodo.3371780.
+
+Palm mutes and harmonics are fitted to AG-PT-set (CC BY 4.0): D. Stefani, G. A. Giudici & L. Turchet, "On the Importance of Temporally
+Precise Onset Annotations for Real-Time Music Information Retrieval: Findings from the AG-PT-set Dataset," Audio Mostly (2024),
+doi:10.5281/zenodo.10159492. The squeak follows J. Pakarinen, H. Penttinen & B. Bank, "Analysis of handling noises on wound strings,"
+J. Acoust. Soc. Am. (2007).
 
 The steel guitar was then fitted to measurements of the
 [Meta Steel Guitar](https://github.com/facebookincubator/Meta-open-sound) (CC0), and the nylon one to
