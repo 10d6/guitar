@@ -5,8 +5,8 @@ strings that share one bridge and a resonating body. It is a synth built on
 [synthkit](https://github.com/10d6/synthkit), and runs in the browser and as a
 VST3 / AU plugin.
 
-**Status:** playable: nylon and steel, as a guitar or as a keyboard, with strumming. Slurs, bends, muting, microphones and a
-room are still to come: see [the plan](docs/PLAN.md).
+**Status:** playable: nylon and steel, as a guitar or as a keyboard, with strumming,
+slurs, slides, bends and vibrato. Muting, harmonics, microphones and a room are still to come: see [the plan](docs/PLAN.md).
 
 ## Playing it
 
@@ -34,6 +34,10 @@ Keys* at *Silent* the keys only hold the chord, like a left hand. *Strum Time* i
 stroke harder towards its end or its start. *Fill Strings* also sounds the strings between your lowest and highest note, with more of the
 chord's own notes where the hand can reach them: C3, G3, C4 and E4 become the open C chord. *Auto Strum* strums chords as you play them; every note then sounds later by *Chord Wait*.
 The arpeggiator picks the chord you hold, and turns strumming off.
+
+**The left hand:** the pitch wheel bends and the mod wheel adds vibrato. With *Slurs* at *Hammer*, a key pressed while the last one is
+still down is tapped on, or pulled off to, when it is within five semitones on the same string; let go of it and the first note comes
+back. With *Slide* the finger slides there instead, up to an octave. G0, G#0 and A0 switch between plucked, Hammer and Slide.
 
 **Key Up** is what happens when you let go of a key. *Ring*, the default, is a guitar's way: the string sounds until it dies
 away or its next note. *Lift* takes the finger off, so a fretted note stops and an open string rings on. *Stop* stops the note,
@@ -82,7 +86,7 @@ The strings and bodies are taken from, or fitted starting from, two papers, both
 - S. Carcagno, R. Bucknall, J. Woodhouse, C. Fritz & C. J. Plack, "Effect of back wood choice on the perceived
   quality of steel-string acoustic guitars," *JASA* 144:3533–3547 (2018), doi:10.1121/1.5084735.
 
-The timing of strums is measured from the annotations of GuitarSet (CC BY 4.0): Q. Xi, R. M. Bittner, J. Pauwels, X. Ye & J. P. Bello,
+The timing of strums, and the depth and speed of vibrato, are measured from the annotations of GuitarSet (CC BY 4.0): Q. Xi, R. M. Bittner, J. Pauwels, X. Ye & J. P. Bello,
 "GuitarSet: a dataset for guitar transcription," ISMIR (2018), doi:10.5281/zenodo.3371780.
 
 The steel guitar was then fitted to measurements of the

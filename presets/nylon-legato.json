@@ -1,0 +1,10 @@
+{
+  "synthkit": 1,
+  "synth": "acoustic-guitar",
+  "patchVersion": 1,
+  "name": "Nylon, Legato",
+  "params": {
+    "left.slur": 1,
+    "vibrato.depth": 18
+  }
+}

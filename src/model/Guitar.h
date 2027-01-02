@@ -27,10 +27,21 @@ struct Pluck {
   double place = 0.12;        // m from the bridge
   double halfWidth = 0.0015;  // m, contact with the finger or pick: wider is duller
   double touchDb = 0;         // everything above kTouchHighHz, against everything below kTouchLowHz
+  double time = 0;            // s over which it is let go: 0 at once, as a nail or pick does; a fingertip rolls off, and that is softer
   double angle = kPluckAngle; // degrees from the top's plane
   double hardness = 0.5;      // 0 soft to 1 hard: which of Even.h's corrections fits it. No part of the physics
   double gain = 1;            // louder or softer with exactly the same tone: a further pull brings more stretching
   bool balance = true;        // the string's own level and shelf, and the open strings'
+};
+
+// A finger that lands on a moving string, or leaves it.
+struct Slur {
+  double height = 0;          // m: a string tapped down onto its fret from here sounds by that alone
+  double time = 0.00015;      // s the finger takes over it: shorter is brighter
+  double hold = 0.0003;       // s it takes to bring a moving string to rest under it: softer, as the flesh gives
+  double leave = 0.0002;      // s a finger takes to come off a moving string
+  double gain = 1;
+  const Pluck* pull = nullptr;   // the finger that leaves pulls the string aside by this much; `place` is set to where it was
 };
 
 inline constexpr double kRestBelow = 1e-7, kRestTrim = 1e-5;   // see setRest
@@ -53,6 +64,11 @@ class Guitar {
   void remove(int place);                    // takes a further string off the bridge
   void damp(int place, double perSecond);    // extra loss while something rests on the string; 0: none
   void pluck(int place, const Pluck& p);     // at once: the string (at rest until now) is let go
+  // While the string sounds. bend: more or less tension, as a finger pushes it sideways; its motion goes on. slur: another
+  // length. What moves between bridge and finger goes on as it was, and hears of the finger when a wave from there arrives.
+  void bend(int place, double pitch);
+  void slur(int place, int fret, double pitch, const Slur& how);
+  double shapeAt(int place, double x, bool across, bool speed) const;   // m or m/s, x m from the bridge: for tests
   bool has(int place) const;
   double motion(int place) const;            // how much the string moves: m/s, roughly
 
@@ -71,6 +87,11 @@ class Guitar {
 
  private:
   struct Slot;
+  void tune(Slot& s, int fret, double pitch);   // what depends on length and tension; not the string's motion
+  double balance(const Slot& s, double& touchDb) const;
+  void restretch(Slot& s);
+  void lean(double up, double across);          // the bridge and body take the place they would have under this steady force
+  void pluck(Slot& s, const Pluck& p, bool add);
   void shape(const Slot& s, const Pluck& p, double* g, double& force) const;
   void predict(Slot& s);                     // h and the force, after the state was changed from outside
   void predictBody();

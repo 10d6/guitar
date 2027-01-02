@@ -12,8 +12,8 @@ preview to play.
 | **3. First playable guitar** (done) | Nylon and Steel, E2 to B5, played as a guitar or as a keyboard. Letting go damps a note; the pedal lets it ring. Velocity, pluck place, brightness | It plays in the preview; every note stops, in both modes. *Listening* |
 | **4. Touch and evenness** (done) | Strings ring on by default. One smooth curve from soft to hard, level across the neck, small differences between plucks | Neighbouring notes within 1.5 dB at any velocity with Evenness up; hard strums stay out of the limiter. *Listening* |
 | **5. Fingering** (done) | Which string and fret a key gets: hand position, string choice by keyswitch, a string per MIDI channel. The neck on the page | Common chord shapes land on playable strings; no string is stolen while another could take the note. *Listening* |
-| **6. Strumming** (this one; #7 on GitHub) | Chords spread across the strings, down and up, with speed and accent; the kit's arpeggiator for picking patterns | A strummed chord progression sounds strummed from a plain keyboard. *Listening* |
-| **7. The left hand** | Hammer-ons, pull-offs, slides, bends, vibrato | Every slur up to 5 frets lands; ±2 semitones of bend stays in tune; no clicks. *Listening* |
+| **6. Strumming** (done; #7 on GitHub) | Chords spread across the strings, down and up, with speed and accent; the kit's arpeggiator for picking patterns | A strummed chord progression sounds strummed from a plain keyboard. *Listening* |
+| **7. The left hand** (this one; #8 on GitHub) | Hammer-ons, pull-offs, slides, bends, vibrato | Every slur up to 5 frets lands; ±2 semitones of bend stays in tune; no clicks. *Listening* |
 | **8. Muting, harmonics, noises** | Palm mute, dead notes, natural harmonics; pick and nail noise, squeaks, perhaps buzz | Each is playable, and at zero changes nothing. *Listening* |
 | **9. Mics, room, level** | A pair of modelled mics, synthkit's reverb and EQ | As loud as the horn on a default line; the default place keeps the approved tone. *Listening* |
 | **10. Blind tests** | Against the Meta and Iowa guitars, and the fixes that follow | Harder to tell apart in the second round than the first. *Blind tests* |
@@ -111,11 +111,23 @@ goes back to instrument-research.
 - Left for later: muted strokes (PR 8).
 
 ### 7. The left hand
-- The riskiest engine work: today a string can only change length at rest. Try it in a lab tool first.
-- Bends change tension and keep the length. Hammer-ons and slides change the length while the string moves. A pull-off also plucks it a little.
-- Steel bends only upwards; nylon vibrato goes both ways.
-- In Keyboard mode there is no shared string to slur on, so slurs need a rule of their own or stay off there.
-- Slur automatically when a new key overlaps on the same string, as a control. Chords must not trigger it.
+
+- **Learned in PR 7.** A string can change length while it moves. Its shape and speed between finger and bridge are carried over exactly, as sums of the new
+  length's modes (`Guitar::slur`). Held to: shape within 2 %, pitch within 0.15 cents of a plucked note, no energy gained as a finger leaves.
+- **A landing finger must be felt at the bridge only when its wave gets there.** At first the whole string was levelled at once, which clicked as sharply as
+  a pluck. The finger takes 0.3 ms (`Slur::hold`): quicker pumps energy in (at 0.15 ms up to 5 dB), slower blurs into the bridge.
+- A bend keeps the length and changes the tension (`Guitar::bend`). Without losses, energy over frequency stays within 0.03 %, as it should for a slow bend.
+- A hammer-on also taps the string down onto its fret, a pull-off also plucks it a little. **How hard is a guess**, raised once by ear (0.36 of the pull a pluck as hard has
+  for a hammer-on, 0.5 for a pull-off, which is softer): on a string that has rung for a second, 3 to 4 dB under a pluck. Slur Level is for the owner's ear.
+- A slide goes fret by fret, as the frets make it, without a squeak so far (PR 8). The finger presses the string onto each fret it passes (0.42 of a
+  hammer-on) and harder where it stops (1.05, but softly), both guesses. Without that nothing feeds the string, and slides landed up to 17 dB under a pluck.
+- **Vibrato measured from GuitarSet's pitch curves** (180 solos, 239 clear cases among 2074 notes over 0.45 s; under 8 cents wasn't counted): median 4.9 Hz and
+  20 cents from end to end, the middle 90 % 3.3 to 7.2 Hz and 9 to 47 cents. Steel only goes up, nylon both ways.
+- **What slurs:** one new key, 30 ms or more after the last, while that is held, with at most two others held, within 5 semitones (a slide: 12). Never a strum. Off by
+  default, as held broken chords would slur too. The note slurred from waits while its key is down, and comes back (a trill) 20 ms after the new one is let go.
+  The same in both ways to play.
+- A string let go bent rings on bent, and follows the wheel back, never away.
+- **Missing in the kit's docs:** API.md doesn't name the pitch wheel's event type (`MidiEvent::Type::PitchBend`, -1 to 1). To fix in a synthkit PR.
 
 ### 8. Muting, harmonics, noises
 - Palm mute: broadband loss by the bridge. Harmonics: a light touch at a node.
@@ -278,3 +290,6 @@ Measured on 31 December 2026 with throwaway scripts on the Python model at
 | PR 4 | The sound cut out at high Variation. Later: Ring is no problem, soft notes "sound better", Evenness at 75 % "is good" | +612 dB from a pluck tilted past level | Fixed in PR 4; the rest stays as it is |
 | PR 5 | The neck "is great", the playing "sounds very natural", different from Keyboard "in a good way". Notes stay on the neck after they are done | Notes held by a key or the pedal never ended | They end when their string is still |
 | PR 6, first version | "The defaults are good". Can't hear Accent. Strings in between should be filled as an option, "otherwise it should be up to the player" | Accent moved only the level, over 37 ms, and keys' velocities worked against it | One strength per stroke, Accent changes the tone too; Fill Strings |
+| PR 6, second version | "Sounds good!" | | |
+| PR 7, first version | Slides "really low, even when I turn slur up all the way"; hammer-ons "could be a little louder too" | A slide only carried on what was left of the note, and Slur Level didn't touch it | The finger feeds the string at each fret; hammer-ons and pull-offs about 3 dB stronger |
+| PR 7, second version | "Hammer on almost works", but the first note comes back with "a hard attack like it's been picked" | The string was freed in one sample, and the pull had a nail's edge: its highs were as strong as a pluck's | A finger rolls off over 0.2 ms (`Slur::leave`); a test holds every slur's attack at least 8 dB under a pluck's |
