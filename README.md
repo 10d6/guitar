@@ -43,6 +43,8 @@ back. With *Slide* the finger slides there instead, up to an octave. G0, G#0 and
 touches the string as it is plucked, for a note an octave, an octave and a fifth, or two octaves above the key. Hold A#1 to palm-mute and
 B1 for octaves, next to the strum keys (as a Keyboard, A#0 and B0). *Squeak* is the finger's noise on wound strings as it slides.
 
+**Pick Scrape** is the grit of a pick dragging over steel's wound strings as it lets go. 50 % is as recorded.
+
 **Key Up** is what happens when you let go of a key. *Ring*, the default, is a guitar's way: the string sounds until it dies
 away or its next note. *Lift* takes the finger off, so a fretted note stops and an open string rings on. *Stop* stops the note,
 in the *Stop Time* you set. As a Keyboard, keys always stop. The sustain pedal lets everything ring; the soft pedal (CC 67)

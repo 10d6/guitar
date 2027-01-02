@@ -24,6 +24,7 @@ constexpr double kPassing = 0.42, kArriving = 1.05;          // of a hammer-on: 
 constexpr double kTouch = 360, kTouches = 0.3, kLifts = 0.05;    // 1/s, s, s: a harmonic's finger, until it lifts and while it does
 constexpr double kHarmonicDb[5] = {0, 0, -0.5, 6.5, 8.5};         // players pluck the higher ones harder
 constexpr double kPalmDullDb = 9, kUsualPalm = 200;              // a pluck under the palm is rounder: dB off its highs, at this 1/s
+constexpr double kScrape = 0.006, kScrapeRiseDb = 11, kVaryScrape = 5;   // N at medium strength; dB more at hard, less at soft; dB, standard deviation
 constexpr double kGoesBack = 0.01;         // s: a bent string that was let go, following the wheel back
 constexpr double kUsualPlace = 0.12;      // m from the bridge, where a touch's pull is meant for
 constexpr double kFurthest = 0.56;        // of the string's length from the bridge: no further than past the middle
@@ -327,6 +328,8 @@ void Hands::pluck(Note& n, const Spot& spot) {
   }
   if (palm_ > 0) q.touchDb -= kPalmDullDb * std::min(1.5, std::sqrt(palm_ / kUsualPalm));
   q.gain *= std::pow(10.0, kHarmonicDb[now_.harmonic] / 20);
+  if (now_.scrape > 0 && now_.guitar == 1)
+    q.scrape = now_.scrape * kScrape * std::pow(10.0, (kScrapeRiseDb * (2 * p.hardness - 1) + now_.vary * kVaryScrape * chance(order_, 4)) / 20);
   g.pluck(place, q);
 }
 

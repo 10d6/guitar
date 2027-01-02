@@ -53,6 +53,7 @@ class Hands {
     double slurDb = 0;         // how hard fingers land, pull off and slide
     double palm = 0;           // 1/s: how hard the side of the plucking hand rests on the strings by the bridge (Guitar::palm)
     int harmonic = 0;          // notes are plucked while a finger touches the string at this share of its length: 2 (an octave up), 3, 4; 0: none
+    double scrape = 0;         // how hard a pick drags over a wound string as it lets go: 1 as recorded on steel. Fingers on nylon don't
     double squeak = 0;         // N per m/s: how loud a finger is along a wound string
     double wheel = 0;          // semitones: where the pitch wheel is, for strings that were let go bent
   };

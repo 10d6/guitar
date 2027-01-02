@@ -27,6 +27,10 @@
         {
           "param": "pluck.bright",
           "info": "Everything above about 1 kHz in the pluck, louder or softer: nail against flesh."
+        },
+        {
+          "param": "pluck.scrape",
+          "info": "The grit of a pick as it drags over a wound string and lets go: only on steel, and only on strings 3 to 6. 50% is as recorded, 0% none."
         }
       ]
     },
@@ -265,6 +269,13 @@
         "is": "Slide"
       },
       "why": "Only slides squeak: set Slurs to Slide."
+    },
+    "pluck.scrape": {
+      "when": {
+        "param": "guitar",
+        "is": "Steel"
+      },
+      "why": "Nylon is plucked with the fingers, which don't scrape."
     }
   }
 }

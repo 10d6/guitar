@@ -1,5 +1,6 @@
 // Checks src/model/Hands.h: who gets which string, that both ways to play agree where they should, and that all ends.
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -575,6 +576,23 @@ int main() {
       check(left[1] < left[0] + 3, "    none left when the note is struck again in mid-slide, dB more", left[1] - left[0]);
       check(plain.level(0.3, 0.5) < -150, "    none on a plain string, dB", plain.level(0.3, 0.5));
     }
+  }
+  {  // a pick's scrape: on steel's wound strings, and nowhere else
+    const auto difference = [](int g, double pitch, double velocity) {
+      Player with(g, false), without(g, false);
+      with.s.scrape = 1;
+      with.hands->set(with.s);
+      with.on(pitch, velocity); without.on(pitch, velocity);
+      with.run(0.5); without.run(0.5);
+      for (std::size_t i = 0; i < with.sound.size(); ++i) with.sound[i] -= without.sound[i];
+      const double note = without.level(0.02, 0.2);
+      return std::array<double, 3>{with.level(0, 0.05) - note, with.level(0.3, 0.5) - note, with.level(0, 0.5)};
+    };
+    const auto low = difference(1, 43, 0.5), soft = difference(1, 43, 0.1);
+    check(low[0] > -45 && low[0] < -15, "a pick's scrape on a low steel string, against the note, dB", low[0]);
+    check(low[1] < low[0] - 6, "    and it dies away, dB", low[1] - low[0]);
+    check(soft[2] < low[2] - 5, "    softer when the pluck is, dB", soft[2] - low[2]);
+    check(difference(1, 66, 0.5)[2] < -150 && difference(0, 43, 0.5)[2] < -150, "    none on plain strings, nor on nylon");
   }
   if (failures) std::printf("%d FAILED\n", failures); else std::printf("OK\n");
   return failures != 0;
