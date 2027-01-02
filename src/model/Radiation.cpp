@@ -141,26 +141,34 @@ void Radiation::setSpec(const GuitarSpec& spec) {
 }
 
 void Radiation::reset() {
-  for (int i = 0; i < kPoles; ++i) y1_[i] = y2_[i] = 0;
-  hx1_ = hx2_ = hy1_ = hy2_ = ball_ = 0;
-  x1_ = 0;
+  for (int i = 0; i < kPoles; ++i) y1_[i] = y2_[i] = z1_[i] = z2_[i] = 0;
+  hx1_ = hx2_ = hy1_ = hy2_ = ball_ = holeBall_ = 0;
+  x1_ = h1_ = 0;
 }
 
-double Radiation::process(double x) {
+double Radiation::process(double x, float* hole) {
   const double y = hb0_ * x + hb1_ * hx1_ + hb2_ * hx2_ - ha1_ * hy1_ - ha2_ * hy2_;
   hx2_ = hx1_; hx1_ = x; hy2_ = hy1_; hy1_ = y;
   ball_ += sphere_ * (y - ball_);
   const auto in = static_cast<float>(ball_);
+  if (hole) {
+    holeBall_ += sphere_ * (y - x - holeBall_);
+    *hole = static_cast<float>(through(static_cast<float>(holeBall_), h1_, z1_, z2_));
+  }
+  return through(in, x1_, y1_, y2_);
+}
+
+double Radiation::through(float in, float& x1, float* one, float* two) {
   using F = Four<float>;
-  const F now = F::all(in), before = F::all(x1_);
+  const F now = F::all(in), before = F::all(x1);
   F sum = F::all(0);
   for (int i = 0; i < kPoles; i += 4) {
-    const F last = F::load(y1_ + i), out = F::load(curve_->b0 + i) * now + F::load(curve_->b1 + i) * before - F::load(a1_ + i) * last - F::load(a2_ + i) * F::load(y2_ + i);
-    last.store(y2_ + i);
-    out.store(y1_ + i);
+    const F last = F::load(one + i), out = F::load(curve_->b0 + i) * now + F::load(curve_->b1 + i) * before - F::load(a1_ + i) * last - F::load(a2_ + i) * F::load(two + i);
+    last.store(two + i);
+    out.store(one + i);
     sum = sum + out;
   }
-  x1_ = in;
+  x1 = in;
   return static_cast<double>(curve_->direct * in + sum.sum());
 }
 

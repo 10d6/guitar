@@ -169,6 +169,84 @@
       ]
     },
     {
+      "title": "Mics",
+      "power": "mic.on",
+      "controls": [
+        {
+          "param": "mic.along",
+          "label": "Along",
+          "size": "large",
+          "info": "Where the pair of mics is, along the strings from the bridge. -40: behind the bridge. 0: the bridge. 16: the sound hole. 36: the 12th fret. Close to the hole there is more bass; towards the 12th fret, or behind the bridge, it is leaner and the highs are softer."
+        },
+        {
+          "param": "mic.distance",
+          "label": "Distance",
+          "size": "large",
+          "info": "How far the mics are from the top. Under about 40 cm it matters a lot where they point; further away the guitar blends, and there is more room. The level is matched, so it stays about as loud."
+        },
+        {
+          "param": "mic.up",
+          "label": "Up / Down",
+          "info": "Above 0: up towards the player's head. Below 0: down towards the knees. Both take off some of the highs."
+        },
+        {
+          "param": "mic.width",
+          "label": "Width",
+          "info": "How far apart the two mics are, along the strings. 0 is mono. Close to the guitar they move together by themselves: never further apart than a little over their distance from it."
+        }
+      ]
+    },
+    {
+      "title": "Room",
+      "power": "room.on",
+      "controls": [
+        {
+          "param": "room.space",
+          "type": "menu",
+          "label": "Space"
+        },
+        {
+          "param": "room.amount",
+          "label": "Amount",
+          "size": "large",
+          "info": "How much of the room you hear, for mics 80 cm away. Further off there is more of it, closer less."
+        },
+        {
+          "param": "room.decay",
+          "label": "Decay"
+        },
+        {
+          "param": "room.damping",
+          "label": "Damping",
+          "info": "More makes the room darker."
+        },
+        {
+          "param": "room.predelay",
+          "label": "Pre-delay"
+        }
+      ]
+    },
+    {
+      "title": "Level",
+      "controls": [
+        {
+          "param": "level.press",
+          "info": "Brings soft and loud closer together: soft notes come up and hard strums stay where they are, so the guitar sits at a steadier, louder level among other instruments. 0: off."
+        }
+      ]
+    },
+    {
+      "title": "EQ",
+      "power": "eq.on",
+      "wide": true,
+      "controls": [
+        {
+          "type": "eq",
+          "prefix": "eq."
+        }
+      ]
+    },
+    {
       "title": "Neck",
       "wide": true,
       "info": "What the left hand is doing. Filled: the key is down. Ring: the string rings on. The bar is where the hand is.",

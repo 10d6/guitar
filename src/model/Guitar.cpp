@@ -755,8 +755,13 @@ double Guitar<R>::step() {
 }
 
 template <class R>
-void Guitar<R>::render(float* out, int frames) {
-  for (int i = 0; i < frames; ++i) out[i] += static_cast<float>(radiation_.process(step()));
+void Guitar<R>::render(float* out, int frames, float* hole) {
+  for (int i = 0; i < frames; ++i) {
+    const double a = step();
+    float h = 0;
+    out[i] += static_cast<float>(radiation_.process(a, hole ? &h : nullptr));
+    if (hole) hole[i] += h;
+  }
 }
 
 template <class R>

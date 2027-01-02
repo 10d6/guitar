@@ -78,7 +78,7 @@ class Hands {
   void bend(int place, std::uint32_t id, double semitones);   // while its key is down; afterwards it can only go back
   void stop();                          // all sound: fades within a few milliseconds
   void hush();                          // all notes off: the hand stops every string, until each is played again
-  void render(float* out, int frames);  // ADDS
+  void render(float* out, int frames, float* hole = nullptr);  // ADDS, and to `hole` the part that is the sound hole's
 
   // Where the hand has it: how it was plucked can differ, when the hand was planned again since.
   int stringOf(int place) const { return strings_[place].on >= 0 ? strings_[place].on : strings_[place].string; }

@@ -522,7 +522,7 @@ void Hands::rest(int place) {
   }
 }
 
-void Hands::render(float* out, int frames) {
+void Hands::render(float* out, int frames, float* hole) {
   Guitar<float>& g = guitars_[playing_];
   bool held = false;
   for (const String& s : strings_) held = held || s.held;
@@ -586,15 +586,18 @@ void Hands::render(float* out, int frames) {
     if (strings_[look_].id && g.motion(look_) < kStill) rest(look_);      // whether or not its key is still down
   }
 
-  g.render(out, frames);
+  g.render(out, frames, hole);
   if (fade_ > 0) {
-    float last[32];
+    float last[32], air[32];
     for (int done = 0; done < frames; done += 32) {
       const int n = std::min(32, frames - done);
       std::fill(last, last + n, 0.0f);
-      guitars_[playing_ ^ 1].render(last, n);
+      std::fill(air, air + n, 0.0f);
+      guitars_[playing_ ^ 1].render(last, n, hole ? air : nullptr);
       for (int i = 0; i < n; ++i) {
-        out[done + i] += last[i] * static_cast<float>(fade_ * fade_ * (3 - 2 * fade_));
+        const auto left = static_cast<float>(fade_ * fade_ * (3 - 2 * fade_));
+        out[done + i] += last[i] * left;
+        if (hole) hole[done + i] += air[i] * left;
         fade_ = std::max(0.0, fade_ - 1 / (kFade * rate_));
       }
     }

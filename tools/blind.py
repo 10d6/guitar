@@ -38,7 +38,7 @@ def hiss(r,f0,n,seed):
 def synth(kind,s,fr,hz):
     m=OPEN[s]+fr; cents=0
     for _ in range(4):
-        json.dump({"patch":"steel" if kind=='steel' else "init","params":{"left.string":7-s,"touch.vary":60,"sk.pitch":cents/100},"length":LONG+1,"events":[{"t":.2,"on":m,"vel":64}]},open(TMP+'s.json','w'))
+        json.dump({"patch":"steel" if kind=='steel' else "init","params":{"left.string":7-s,"touch.vary":60,"mic.on":0,"room.on":0,"sk.pitch":cents/100},"length":LONG+1,"events":[{"t":.2,"on":m,"vel":64}]},open(TMP+'s.json','w'))
         r=subprocess.run([G+'/build/guitar_render',TMP+'s.json','--out',TMP+'s.wav'],capture_output=True,text=True,cwd=G); assert r.returncode==0,r.stdout+r.stderr
         y,q=sf.read(TMP+'s.wav',always_2d=True); y=LOW(y.mean(1)); c=cut(y[int(.1*SR):]); miss=1200*np.log2(hz/pitch(c[int(.3*SR):int(1.3*SR)],hz)); 
         if abs(miss)<.5: break

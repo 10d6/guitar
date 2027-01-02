@@ -1,0 +1,13 @@
+{
+  "synthkit": 1,
+  "synth": "acoustic-guitar",
+  "patchVersion": 1,
+  "name": "Steel, Close Mics",
+  "params": {
+    "guitar": 1,
+    "mic.along": 36,
+    "mic.distance": 35,
+    "mic.width": 30,
+    "room.amount": 20
+  }
+}

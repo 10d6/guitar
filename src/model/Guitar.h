@@ -86,7 +86,7 @@ class Guitar {
   bool has(int place) const;
   double motion(int place) const;            // how much the string moves: m/s, roughly
 
-  void render(float* out, int frames);       // ADDS the sound
+  void render(float* out, int frames, float* hole = nullptr);   // ADDS the sound, and to `hole` the sound hole's part of it
   double step();                             // one sample: the bridge's up-and-down acceleration, m/s^2
 
   // The research's finger, for tests: pushes the string with `force` of the pluck's full pull during the next step.
