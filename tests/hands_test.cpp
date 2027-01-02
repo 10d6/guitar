@@ -414,6 +414,33 @@ int main() {
       before = jump(0, 0.1); most = jump(0.3, 0.5);
       check(most < 0.7 * before, "    and has no edge like a pluck's: its sharpest moment against that, dB", db(most / before));
     }
+    for (int g = 0; g < 2; ++g) {                               // no finger may sound like a pick
+      const auto edge = [](const Player& p, double from) {      // the highs in the 30 ms from there
+        double e = 0;
+        for (auto i = static_cast<std::size_t>(from * 48000); i < static_cast<std::size_t>((from + 0.03) * 48000); ++i) { const double d = static_cast<double>(p.sound[i] - 2 * p.sound[i - 1] + p.sound[i - 2]); e += d * d; }
+        return db(std::sqrt(e));
+      };
+      double on = 0, back = 0, down = 0;
+      for (const int m : {45, 51, 56, 60, 65}) {
+        Player p = with(g, Slurs::Hammer);
+        p.run(0.1);
+        slurred(p, m); p.run(0.4);
+        const auto second = slurred(p, m + 2); p.run(0.3);
+        p.off(second); p.run(0.3);
+        const double pluck = edge(p, 0.1);
+        on += (edge(p, 0.5) - pluck) / 5;
+        back += (edge(p, 0.815) - pluck) / 5;
+        Player q = with(g, Slurs::Slide);
+        q.run(0.1);
+        slurred(q, m + 3); q.run(0.4); slurred(q, m + 1); q.run(0.3);
+        double most = -200;
+        for (double t = 0.5; t < 0.62; t += 0.01) most = std::max(most, edge(q, t));
+        down += (most - edge(q, 0.1)) / 5;
+      }
+      check(on < -8, g ? "steel: a hammer-on's attack against a pluck's, dB" : "nylon: a hammer-on's attack against a pluck's, dB", on);
+      check(back < -8, "    the first note coming back, dB", back);
+      check(down < -8, "    a slide down, dB", down);
+    }
     for (int g = 0; g < 2; ++g) {                               // a slide from a note that has nearly gone
       const auto slide = [&](int m, double db) { Player p = with(g, Slurs::Slide); p.s.slurDb = db; slurred(p, m); p.run(1.5); slurred(p, m + 5); p.run(0.4); return p.level(1.64, 1.9); };
       double less = 0, more = 0;

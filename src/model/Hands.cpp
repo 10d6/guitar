@@ -19,7 +19,7 @@ constexpr double kTogether = 0.03;         // s: keys closer than this are a cho
 constexpr int kMostBeside = 2;             // other notes held while one is slurred: with more it is a chord being changed
 constexpr double kHammerReach = 5.5, kSlideReach = 12.5;     // semitones
 constexpr double kComesBack = 0.02;        // s: two keys let go this close together were let go at once
-constexpr double kTap = 0.36, kPullOff = 0.33;               // of the pull a pluck as hard would have
+constexpr double kTap = 0.36, kPullOff = 0.5;                // of the pull a pluck as hard would have
 constexpr double kPassing = 0.42, kArriving = 1.05;          // of a hammer-on: a sliding finger at each fret it passes, and where it stops
 constexpr double kGoesBack = 0.01;         // s: a bent string that was let go, following the wheel back
 constexpr double kUsualPlace = 0.12;      // m from the bridge, where a touch's pull is meant for
@@ -396,6 +396,7 @@ void Hands::finger(int place, int fret, double share) {
     leaves.pull = kPullOff * s.last.pull;
     leaves.halfWidth = 0.003;
     leaves.gain = 1;
+    leaves.time = how.leave;
     how.pull = &leaves;
   }
   s.now = fret;

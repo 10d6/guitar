@@ -27,6 +27,7 @@ struct Pluck {
   double place = 0.12;        // m from the bridge
   double halfWidth = 0.0015;  // m, contact with the finger or pick: wider is duller
   double touchDb = 0;         // everything above kTouchHighHz, against everything below kTouchLowHz
+  double time = 0;            // s over which it is let go: 0 at once, as a nail or pick does; a fingertip rolls off, and that is softer
   double angle = kPluckAngle; // degrees from the top's plane
   double hardness = 0.5;      // 0 soft to 1 hard: which of Even.h's corrections fits it. No part of the physics
   double gain = 1;            // louder or softer with exactly the same tone: a further pull brings more stretching
@@ -38,6 +39,7 @@ struct Slur {
   double height = 0;          // m: a string tapped down onto its fret from here sounds by that alone
   double time = 0.00015;      // s the finger takes over it: shorter is brighter
   double hold = 0.0003;       // s it takes to bring a moving string to rest under it: softer, as the flesh gives
+  double leave = 0.0002;      // s a finger takes to come off a moving string
   double gain = 1;
   const Pluck* pull = nullptr;   // the finger that leaves pulls the string aside by this much; `place` is set to where it was
 };

@@ -376,6 +376,7 @@ int main(int argc, char** argv) {
           const double end = std::min(was, is);
           for (int i = 0; i < 4; ++i) for (int x = 0; x <= 40; ++x) y[i][x] = g->shapeAt(string, end * x / 40, i & 1, i & 2);
           Slur quick;
+          quick.leave = 0;
           quick.hold = 0.00005;                                // so that its wave stays near the finger
           g->slur(string, to, kGuitars[1].strings[string].midi + to, quick);
           for (int i = 0; i < 4; ++i)

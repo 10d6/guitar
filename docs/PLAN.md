@@ -117,8 +117,8 @@ goes back to instrument-research.
 - **A landing finger must be felt at the bridge only when its wave gets there.** At first the whole string was levelled at once, which clicked as sharply as
   a pluck. The finger takes 0.3 ms (`Slur::hold`): quicker pumps energy in (at 0.15 ms up to 5 dB), slower blurs into the bridge.
 - A bend keeps the length and changes the tension (`Guitar::bend`). Without losses, energy over frequency stays within 0.03 %, as it should for a slow bend.
-- A hammer-on also taps the string down onto its fret, a pull-off also plucks it a little. **How hard is a guess**, raised once by ear (a third of the
-  pull a pluck as hard has): on a string that has rung for a second, 3 to 4 dB under a pluck. Slur Level is for the owner's ear.
+- A hammer-on also taps the string down onto its fret, a pull-off also plucks it a little. **How hard is a guess**, raised once by ear (0.36 of the pull a pluck as hard has
+  for a hammer-on, 0.5 for a pull-off, which is softer): on a string that has rung for a second, 3 to 4 dB under a pluck. Slur Level is for the owner's ear.
 - A slide goes fret by fret, as the frets make it, without a squeak so far (PR 8). The finger presses the string onto each fret it passes (0.42 of a
   hammer-on) and harder where it stops (1.05, but softly), both guesses. Without that nothing feeds the string, and slides landed up to 17 dB under a pluck.
 - **Vibrato measured from GuitarSet's pitch curves** (180 solos, 239 clear cases among 2074 notes over 0.45 s; under 8 cents wasn't counted): median 4.9 Hz and
@@ -292,3 +292,4 @@ Measured on 31 December 2026 with throwaway scripts on the Python model at
 | PR 6, first version | "The defaults are good". Can't hear Accent. Strings in between should be filled as an option, "otherwise it should be up to the player" | Accent moved only the level, over 37 ms, and keys' velocities worked against it | One strength per stroke, Accent changes the tone too; Fill Strings |
 | PR 6, second version | "Sounds good!" | | |
 | PR 7, first version | Slides "really low, even when I turn slur up all the way"; hammer-ons "could be a little louder too" | A slide only carried on what was left of the note, and Slur Level didn't touch it | The finger feeds the string at each fret; hammer-ons and pull-offs about 3 dB stronger |
+| PR 7, second version | "Hammer on almost works", but the first note comes back with "a hard attack like it's been picked" | The string was freed in one sample, and the pull had a nail's edge: its highs were as strong as a pluck's | A finger rolls off over 0.2 ms (`Slur::leave`); a test holds every slur's attack at least 8 dB under a pluck's |

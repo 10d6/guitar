@@ -10,6 +10,8 @@ constexpr double kPi = 3.14159265358979323846;
 constexpr double kRunaway = 1e6;   // m/s^2 at the bridge
 constexpr int kLags = kLengthwiseModes, kPad = 16;
 
+double square(double x) { return x * x; }
+
 // A resonance at hz losing amplitude at sigma (1/s), as the step's a and b: the trapezoidal rule with its pole put
 // exactly where the resonance's is. rubbing is an extra, unmatched loss.
 struct Resonance {
@@ -176,7 +178,8 @@ void Guitar<R>::bend(int place, double pitch) {
 // bridge feels nothing until the finger's wave gets there. How gentle the finger is takes the highs off this part only.
 // Longer: the string beyond the old fret was at rest. With r = L / L' and n' = n r,
 //     Q'_n = 2 r (-1)^k sin(n' pi) / pi  k / (n'^2 - k^2) Q_k,
-// and the line from the bridge had a corner where the finger was: -2 w sin(n pi r) / (r n^2 pi^2).
+// and the line from the bridge had a corner where the finger was: -2 w sin(n pi r) / (r n^2 pi^2). The string itself has one there
+// too, from its slope to none. A finger that comes off within `leave` rounds it: the corner's highs are taken off in the same way.
 template <class R>
 void Guitar<R>::slur(int place, int fret, double pitch, const Slur& how) {
   Slot& s = slots_[place];
@@ -195,8 +198,10 @@ void Guitar<R>::slur(int place, int fret, double pitch, const Slur& how) {
   const bool same = std::abs(s.length - before) < 1e-9, shorter = s.length < before;
   const double r = shorter ? s.length / before : before / s.length;
   double end[4] = {};                                         // y(L'), and its speed
-  double wave[kMaxModes], square[kMaxModes];                  // of the old modes if shorter, of the new ones if longer
-  for (int i = 0; i < kMaxModes; ++i) { const double x = (i + 1) * r; wave[i] = std::sin(x * kPi); square[i] = x * x; }
+  double wave[kMaxModes], ratio[kMaxModes];                  // of the old modes if shorter, of the new ones if longer
+  for (int i = 0; i < kMaxModes; ++i) { const double x = (i + 1) * r; wave[i] = std::sin(x * kPi); ratio[i] = x * x; }
+  double steep[4] = {};                                       // the string's slope where the finger was, times the old length
+  if (!shorter && !same) for (int i = 0; i < 4; ++i) { steep[i] = -bridge[i]; for (int k = 0; k < had; ++k) steep[i] += ((k & 1) ? 1 : -1) * (k + 1) * kPi * old[i][k]; }
   if (shorter) for (int i = 0; i < 4; ++i) { end[i] = bridge[i] * (1 - r); for (int k = 0; k < had; ++k) end[i] += wave[k] * old[i][k]; }
   for (int n = 0; n < kMaxModes; ++n) {
     double now[4] = {};
@@ -205,19 +210,20 @@ void Guitar<R>::slur(int place, int fret, double pitch, const Slur& how) {
       if (same) { if (n < had) for (int i = 0; i < 4; ++i) now[i] = old[i][n]; }
       else if (shorter) {
         for (int k = 0; k < had; ++k) {
-          const double gap = square[k] - N * N;
-          const double c = std::abs(gap) < 1e-7 ? 1 : 2 * sign * wave[k] / kPi * square[k] / (N * gap);
+          const double gap = ratio[k] - N * N;
+          const double c = std::abs(gap) < 1e-7 ? 1 : 2 * sign * wave[k] / kPi * ratio[k] / (N * gap);
           for (int i = 0; i < 4; ++i) now[i] += c * old[i][k];
         }
         const double w = 2 * kPi * N * s.pitchHz * std::sqrt(1 + s.stiffness * N * N) * how.hold, line = -2 * sign / (N * kPi) * std::exp(-w * w / 2);
         for (int i = 0; i < 4; ++i) now[i] += line * end[i];
       } else {
         for (int k = 0; k < had; ++k) {
-          const double K = k + 1, gap = square[n] - K * K;
+          const double K = k + 1, gap = ratio[n] - K * K;
           const double c = std::abs(gap) < 1e-7 ? r : 2 * r * ((k & 1) ? 1 : -1) * wave[n] / kPi * K / gap;
           for (int i = 0; i < 4; ++i) now[i] += c * old[i][k];
         }
-        for (int i = 0; i < 4; ++i) now[i] -= 2 * bridge[i] * wave[n] / (r * N * N * kPi * kPi);
+        const double corner = 2 * wave[n] / (r * N * N * kPi * kPi), w = 2 * kPi * N * s.pitchHz * std::sqrt(1 + s.stiffness * N * N) * how.leave;
+        for (int i = 0; i < 4; ++i) now[i] -= corner * (bridge[i] + steep[i] * (1 - std::exp(-w * w / 2)));
       }
     }
     const double unit = (n + 1) * kPi * h_ / (2 * s.mass);
@@ -371,7 +377,7 @@ void Guitar<R>::shape(const Slot& s, const Pluck& p, double* g, double& force) c
   const double range = std::log(kTouchHighHz / kTouchLowHz);
   for (int n = 0; n < s.modes; ++n) {
     const double k = n + 1, hz = k * s.pitchHz * std::sqrt(1 + s.stiffness * k * k), high = std::clamp(std::log(hz / kTouchLowHz) / range, 0.0, 1.0);
-    g[n] = std::sin(k * kPi * (1 - beta)) * std::exp(-(k * wide) * (k * wide) + touch * high * std::log(10.0) / 20);
+    g[n] = std::sin(k * kPi * (1 - beta)) * std::exp(-(k * wide) * (k * wide) + touch * high * std::log(10.0) / 20 - square(2 * kPi * hz * p.time) / 2);
   }
   force = std::max(p.gain, 0.0) * p.pull * s.tension / (beta * (1 - beta)) * level;
 }
