@@ -46,6 +46,7 @@ to achieve, and what is already known. Update it in every PR.
 - The physics, the listening log and what was tried and dropped are in that
   repo: start with `docs/plucked_strings/guitar_model.md`.
 - Strings are numbered from the top: 1 is the high E, 6 the low E.
+- `tools/blind.py` makes a blind test, real guitar against this one. Its pages hold recordings: send them, never commit them.
 - This repo is public. Don't add recordings. Measured numbers are fine, with their source.
 
 ## Ground rules

@@ -35,7 +35,7 @@ struct Key : Voice {
 };
 
 struct AcousticGuitar : Synth {
-  Param kind, playAs, place, bright, dynamics, even, vary, keyUp, release, ring, position, string, channels, halfPedal, autoStrum, chordKeys, strumTime, accent, strumWait, fill, arp, slurs, slideTime, slurLevel, vibrato, vibratoRate, vibratoDelay, wheelVibrato, bendRange, palm, harmonics, squeak;
+  Param kind, playAs, place, bright, dynamics, even, vary, keyUp, release, ring, position, string, channels, halfPedal, autoStrum, chordKeys, strumTime, accent, strumWait, fill, arp, slurs, slideTime, slurLevel, vibrato, vibratoRate, vibratoDelay, wheelVibrato, bendRange, palm, harmonics, squeak, scrape;
   MessageId neck, hand, ask;     // the page's fretboard: (place, string, fret, state), (fret), and the page asking for all of it
   guitar::Hands hands;
   guitar::Strum strum;
@@ -55,6 +55,7 @@ struct AcousticGuitar : Synth {
     playAs = b.add("play.as").name("Play As").choices({"Guitar", "Keyboard"}).group("Guitar");
     place = b.add("pluck.place").name("Position").range(2, 30).log().def(12).unit("cm").modulatable().group("Pluck");
     bright = b.add("pluck.bright").name("Brightness").range(-12, 12).def(0).unit("dB").modulatable().group("Pluck").cc(74);
+    scrape = b.add("pluck.scrape").name("Pick Scrape").range(0, 100).def(50).unit("%").group("Pluck");
     dynamics = b.add("touch.dynamics").name("Dynamics").range(0, 200).def(100).unit("%").modulatable().group("Touch");
     even = b.add("touch.even").name("Evenness").range(0, 100).def(75).unit("%").group("Touch");
     vary = b.add("touch.vary").name("Variation").range(0, 200).def(60).unit("%").group("Touch");
@@ -232,6 +233,8 @@ void AcousticGuitar::processGlobal(GlobalContext& ctx, Buffer& io) {
   const double mute = std::max(static_cast<double>(ctx.get(palm)) / 100, palmKey >= 0 ? 0.5 : 0.0), noisy = static_cast<double>(ctx.get(squeak)) / 100;
   s.palm = 800 * mute * mute;                             // half way is the players' usual, 200 per second; they ranged from about 60 to 230
   s.harmonic = ctx.choice(harmonics) ? ctx.choice(harmonics) + 1 : harmonicKey >= 0 ? 2 : 0;
+  const double rough = static_cast<double>(ctx.get(scrape)) / 50;
+  s.scrape = rough * rough;
   s.squeak = kSqueak * 4 * noisy * noisy;
   s.wheel = wheel * static_cast<double>(ctx.get(bendRange));
   hands.set(s);

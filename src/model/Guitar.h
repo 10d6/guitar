@@ -31,6 +31,7 @@ struct Pluck {
   double time = 0;            // s over which it is let go: 0 at once, as a nail or pick does; a fingertip rolls off, and that is softer
   double angle = kPluckAngle; // degrees from the top's plane
   double hardness = 0.5;      // 0 soft to 1 hard: which of Even.h's corrections fits it. No part of the physics
+  double scrape = 0;          // N: how hard a pick drags over the windings as it lets go (wound strings only)
   double gain = 1;            // louder or softer with exactly the same tone: a further pull brings more stretching
   bool balance = true;        // the string's own level and shelf, and the open strings'
 };
@@ -103,6 +104,7 @@ class Guitar {
   void tune(Slot& s, int fret, double pitch);   // what depends on length and tension; not the string's motion
   double balance(const Slot& s, double& touchDb) const;
   void restretch(Slot& s);
+  void drag(Slot& s, double force);
   void lean(double up, double across);          // the bridge and body take the place they would have under this steady force
   void pluck(Slot& s, const Pluck& p, bool add);
   void shape(const Slot& s, const Pluck& p, double* g, double& force) const;

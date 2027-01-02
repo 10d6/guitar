@@ -14,7 +14,7 @@ preview to play.
 | **5. Fingering** (done) | Which string and fret a key gets: hand position, string choice by keyswitch, a string per MIDI channel. The neck on the page | Common chord shapes land on playable strings; no string is stolen while another could take the note. *Listening* |
 | **6. Strumming** (done; #7 on GitHub) | Chords spread across the strings, down and up, with speed and accent; the kit's arpeggiator for picking patterns | A strummed chord progression sounds strummed from a plain keyboard. *Listening* |
 | **7. The left hand** (done; #8 on GitHub) | Hammer-ons, pull-offs, slides, bends, vibrato | Every slur up to 5 frets lands; ±2 semitones of bend stays in tune; no clicks. *Listening* |
-| **8. Muting, harmonics, noises** (this one; #9 on GitHub) | Palm mute, dead notes, natural harmonics; pick and nail noise, squeaks, perhaps buzz | Each is playable, and at zero changes nothing. *Listening* |
+| **8. Muting, harmonics, noises** (done; #9 on GitHub) | Palm mute, dead notes, natural harmonics; pick and nail noise, squeaks, perhaps buzz | Each is playable, and at zero changes nothing. *Listening* |
 | **9. Mics, room, level** | A pair of modelled mics, synthkit's reverb and EQ | As loud as the horn on a default line; the default place keeps the approved tone. *Listening* |
 | **10. Blind tests** | Against the Meta and Iowa guitars, and the fixes that follow | Harder to tell apart in the second round than the first. *Blind tests* |
 | **11. Page, presets, multis** | Layout, presets, keyswitches, `links`, a few multis | Presets pass `--check`; every control does something and none breaks a note. *Listening* |
@@ -153,6 +153,16 @@ goes back to instrument-research.
 ### 10. Blind tests
 - `tools/evaluation/blind_test` in instrument-research makes them. Before presets, because fixes here move the tone; the horn did it late and had to revisit.
 - Likely faults, from the research: soft steel notes 6 to 12 dB too bright at 1–6 kHz; loud nylon 5 to 6 dB short at 1–3 kHz; hard strums short of treble.
+
+**Begun early, before the mics, as the owner asked** (`tools/blind.py`). Test 1, six pairs at medium strength on frets that weren't fitted to: 3 of 6 right, which is chance, and sure only once, on
+steel G2, where "I could hear the pick scraping on the wound metal of the string".
+
+- **How common that is:** on steel's three lowest strings the first 50 ms are richer at 6 to 10 kHz than the model was, by 1, 7 and 8 dB (D, A, E) at medium strength and 5, 11 and 15 dB when
+  soft; plain strings aren't at medium strength, nor is nylon, which fingers pluck. That G2 also had a tone near 1.6 kHz, where the string rings lengthwise, some 8 dB above the same string's other notes.
+- **Pick Scrape** (`Pluck::scrape`, `Guitar::drag`) sets the high partials and the lengthwise tones going at chance moments. At 50 % the difference on A and E is under 1 dB at medium strength; notes
+  vary by 4.8 dB around the recordings', which vary by 4.4 themselves.
+- **Seen and left, as nobody heard it:** between the partials the recordings are fuller by 15 to 20 dB in the first 90 ms, on every string (room, thump, other strings, or Ogg); hard steel notes are 3 to 7 dB short
+  from 1.5 to 10 kHz on all strings; medium nylon basses are 13 to 21 dB too bright above 6 kHz, far below the note.
 
 ### 11 and 12. Page, presets, release
 - Presets by playing style: fingerpicked, flat-picked, strummed, *tasto*, *ponticello*, muted.
@@ -304,3 +314,4 @@ Measured on 31 December 2026 with throwaway scripts on the Python model at
 | PR 7, first version | Slides "really low, even when I turn slur up all the way"; hammer-ons "could be a little louder too" | A slide only carried on what was left of the note, and Slur Level didn't touch it | The finger feeds the string at each fret; hammer-ons and pull-offs about 3 dB stronger |
 | PR 7, second version | "Hammer on almost works", but the first note comes back with "a hard attack like it's been picked" | The string was freed in one sample, and the pull had a nail's edge: its highs were as strong as a pluck's | A finger rolls off over 0.2 ms (`Slur::leave`); a test holds every slur's attack at least 8 dB under a pluck's |
 | PR 7, third version | Merged | | |
+| Blind test 1 (nylon and steel G2, C4, B4) | 3 of 6, guessing but for steel G2: a pick scraping on the wound string. "Most of them were close" | No scrape in the model; real low steel strings 1 to 15 dB richer at 6 to 10 kHz at the start | Pick Scrape, 50 % as recorded. Test 2: steel F2, C♯3, C3, F♯3, G3, D♯3, nylon A2, C3 |

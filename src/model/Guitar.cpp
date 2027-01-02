@@ -8,6 +8,7 @@ namespace {
 
 constexpr double kPi = 3.14159265358979323846;
 constexpr double kRunaway = 1e6;   // m/s^2 at the bridge
+constexpr double kScrapeHz = 9000, kScrapeAlong = 6;   // where a scrape is strongest; its lengthwise part against one partial's
 constexpr int kLags = kLengthwiseModes, kPad = 16;
 
 double square(double x) { return x * x; }
@@ -482,11 +483,30 @@ void Guitar<R>::pluck(Slot& s, const Pluck& p, bool add) {
   if (!add) s.rubbing = 0;
   losses(s);
   restretch(s);
+  if (!add && p.scrape > 0 && winding_[s.string] > 0) drag(s, p.scrape * std::max(p.gain, 0.0));
   double f[2] = {add ? 0 : stretch_ * s.slope, 0};
   const double x = 1 - std::clamp(p.place / s.length, 0.01, 0.99);
   f[0] += part[0] * (x - spared);
   f[1] += part[1] * (x - spared);
   lean(f[0], f[1]);
+}
+
+// A pick that lets go of a wound string drags over the windings: a short burst of noise along and across it, which leaves every high
+// partial ringing a little, each at its own chance moment, and the string's lengthwise tones too. `force` is about what each partial near
+// kScrapeHz then brings to the bridge.
+template <class R>
+void Guitar<R>::drag(Slot& s, double force) {
+  const auto next = [&] { seed_ = seed_ * 1664525u + 1013904223u; return static_cast<double>(seed_ >> 8) / 16777216.0; };
+  for (int p = 0; p < 2; ++p)
+    for (int n = 0; n < s.modes; ++n) {
+      const double w = std::sqrt(2 * static_cast<double>(s.b[n])) / h_, f = w / (2 * kPi * kScrapeHz), up = f * f / (1 + f * f * f * f);
+      const double size = force * 2 * up * std::sqrt(-std::log(std::max(next(), 1e-6))), turn = 2 * kPi * next(), v = 2 * size / (w * h_);
+      s.v[p][n] += static_cast<R>(v * std::cos(turn));
+      s.q[p][n] += static_cast<R>(v / (w * h_) * std::sin(turn));
+    }
+  predict(s);
+  if (!(stretch_ > 0)) return;
+  for (int k = 0; k < 3; ++k) s.uv[k] += static_cast<R>(kScrapeAlong * force * std::sqrt(-std::log(std::max(next(), 1e-6))) / (k + 1) / (s.core * stretch_) * std::sqrt(2 * static_cast<double>(s.ub[k])) * (next() < 0.5 ? -1 : 1));
 }
 
 template <class R>
