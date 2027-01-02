@@ -13,6 +13,10 @@
         {
           "param": "play.as",
           "info": "Guitar: six strings with one note on each, E2 to B5. Notes go where a guitarist would put them, and one takes a held note's string only if the hand can't hold them all. Keyboard: any notes sound together, up to 16, from E1 to C7. A chord a guitar can play sounds the same in both."
+        },
+        {
+          "param": "string.sustain",
+          "info": "How long the strings go on sounding: how loud a held note still is a second or two after the pluck. 1 is as measured. Below it notes die away sooner, like old strings; above it they keep more of their level and shine. The attack stays the same, and it also changes notes that already sound."
         }
       ]
     },

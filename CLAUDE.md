@@ -15,7 +15,9 @@ to achieve, and what is already known. Update it in every PR.
   numbers at a time; `Hands.h` which string a note gets, how hard it is plucked and what stops it; `Mics.h` the pair of mics and Compress.
 - `src/Synth.cpp` connects it to the kit. The kit's voices are silent: each tells the guitar when its note starts, at what pitch
   and with what settings, and when its key (and any pedal) is up. The sound is made in `processGlobal`, so per-note matrix routes
-  work only for what is read as a note starts (Position, Brightness).
+  work only for what a voice reads as its note starts (Position, Brightness, Pick Scrape, Evenness, Variation) and vibrato.
+- A scenario's matrix routes go inside an inline `patch` object; a `mod` beside `params` is ignored without a word.
+- Order of the sound: strings and body, EQ, mics and room, Compress.
 - `src/model/Strum.h` turns held keys into strokes, from `processEvents`. A note it sends must not end in the sample it starts in (the kit puts
   note-offs first, and the end is lost).
 - `Guitar::bend` and `Guitar::slur` change a string while it sounds; `Hands::slur` decides when a key slurs. `String::behind` are the keys still down

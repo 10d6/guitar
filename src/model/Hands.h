@@ -44,6 +44,7 @@ class Hands {
     double ring = 1;           // 0 to 1: how freely strings nobody plays ring along while others are held
     double pedal = 0;          // 0 to 1: 1 lets every string ring
     bool rest = false;         // the hand rests on the strings: all stop but those whose keys are down
+    double sustain = 1;        // how many times as long the strings keep what they don't give to the body
     double even = 0;           // 0 to 1: how far notes are brought to the same loudness, and strings to the same tone
     double vary = 0;           // 0 to 1: how much one pluck differs from the next
     int position = 0;          // the fret the first finger stays at; 0: the hand goes where the notes are
@@ -65,7 +66,8 @@ class Hands {
 
   // A note to pluck: a MIDI pitch, and the string it must be on (-1: any; one that hasn't got it is passed over). `id` is never
   // 0. `place` becomes its string's place, or -1 if this guitar hasn't got the note.
-  struct Note { std::uint32_t id; double pitch; Pluck pluck; int string = -1; int place = -1; double bend = 0; bool slur = false; };
+  struct Note { std::uint32_t id; double pitch; Pluck pluck; int string = -1; int place = -1; double bend = 0; bool slur = false;
+    double even = -1, vary = -1, scrape = -1; };   // this note's own, where it has one: below 0, as in Settings
   void play(Note* notes, int count);    // notes that start together: 16 at most
   int play(std::uint32_t id, double pitch, const Pluck& p) { Note n{id, pitch, p}; play(&n, 1); return n.place; }
   // The notes a hand holding these could add on the strings between them: at most one a string, each one of the chord's own
@@ -130,7 +132,7 @@ class Hands {
   bool slur(const Note& n);
   void finger(int place, int fret, double share);   // stops or frees the sounding string there, as hard as `share` of a hammer-on
   void move(int place, double pitch);        // the sounding string to another note, by the left hand alone
-  double evened(int string, double pitch, double hardness) const;
+  double evened(int string, double pitch, double hardness, double even) const;
 
   Settings now_;
   Guitar<float> guitars_[2];            // the one playing, and the last one, fading

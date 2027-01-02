@@ -158,6 +158,12 @@ goes back to instrument-research.
 - **Close together when close.** A 50 cm pair 15 cm away had one mic over the hole and one behind the bridge, so they are never further apart than 1.2 times their distance.
 - **Level:** the steel phrase is at -18.4 LUFS, the nylon at -20.0, the horn at -11.5. Compress at 50 % gives -13.6 and -14.7, at 100 % -12.1 and -13.0, with peaks still under -4 dBFS.
 - **Compress in a multi:** it comes after a zone's own level, so a zone turned down 12 dB drops only 8 at 35 %, and the kit's check refuses a preset that uses it. To solve in PR 11, or leave it out of presets.
+- **After the owner played it:** the EQ now comes before the mics and the room (whole guitar on one channel, the hole's share on the other). Standing still it sounds the same either way, as the
+  chain is linear; it matters when the EQ moves, and in a multi, whose shared room now hears it.
+- **Sustain** (`Guitar::sustain`, 0.1 to 10 x) divides the strings' own losses; what the body takes stays. A medium-hard steel E3 is 9 dB down after 1 s at 1 x, 3 at 10 x, 24 at 0.3 x; the attack moves by under 2 dB
+  (up to 3 at 0.1 x). Energy never rises, also when it is swept.
+- **Nearly every knob is a mod destination** now, and there are 8 routes. Scrape, Evenness and Variation are read as a note starts, so velocity, key and random reach them; the EQ, Sustain, mics and
+  room are shared by all notes, so only shared sources do (LFO, mod wheel, CCs, aftertouch). Not Pre-delay, nor choices.
 - Mics cost little in the browser (12.4 to 11.8 x real time for a strummed chord), the room more (9.6 with both).
 
 ### 10. Blind tests
@@ -326,3 +332,4 @@ Measured on 31 December 2026 with throwaway scripts on the Python model at
 | PR 7, third version | Merged | | |
 | Blind test 1 (nylon and steel G2, C4, B4) | 3 of 6, guessing but for steel G2: a pick scraping on the wound string. "Most of them were close" | No scrape in the model; real low steel strings 1 to 15 dB richer at 6 to 10 kHz at the start | Pick Scrape, 50 % as recorded. Test 2: steel F2, C♯3, C3, F♯3, G3, D♯3, nylon A2, C3 |
 | PR 8½, Pick Scrape (#10 on GitHub) | "Sounds great!" Blind test 2 is still open | | On to the mics |
+| PR 9, first version | "The mic feature sounds great!" EQ should come before room and mics; wants a sustain control and more mod destinations | | EQ first, Sustain, 8 routes to nearly every knob |

@@ -275,6 +275,7 @@ bool Hands::again(Note& note, double stuck) {
 void Hands::pluck(Note& n, const Spot& spot) {
   const double pitch = n.pitch;
   const Pluck& p = n.pluck;
+  const double even = n.even < 0 ? now_.even : n.even, vary = n.vary < 0 ? now_.vary : n.vary, scrape = n.scrape < 0 ? now_.scrape : n.scrape;
   int place = -1;
   for (int i = 0; i < kPlaces; ++i) {
     String& s = strings_[i];
@@ -311,32 +312,32 @@ void Hands::pluck(Note& n, const Spot& spot) {
   if (now_.harmonic) g.touch(place, kGuitars[now_.guitar].length / std::exp2(s.fret / 12.0) / now_.harmonic, kTouch);
   // The fingers pull about as hard wherever they are, and near the bridge that moves the string less far.
   const double length = kGuitars[now_.guitar].length / std::exp2(s.fret / 12.0), most = kFurthest * length;
-  const double wander = now_.vary > 0 ? std::exp(now_.vary * kVaryPlace * chance(order_, 0)) : 1;
+  const double wander = vary > 0 ? std::exp(vary * kVaryPlace * chance(order_, 0)) : 1;
   const double here = std::min(p.place * wander, most), usual = std::min(kUsualPlace, most);
   Pluck q = p;
   q.pull *= here * (length - here) / (usual * (length - usual));
   q.place = here;
-  if (now_.even > 0) {
-    q.gain *= evened(s.string, pitch, p.hardness);
-    q.touchDb += now_.even * evenShelf(kGuitars[now_.guitar], s.string);
+  if (even > 0) {
+    q.gain *= evened(s.string, pitch, p.hardness, even);
+    q.touchDb += even * evenShelf(kGuitars[now_.guitar], s.string);
   }
-  if (now_.vary > 0) {
-    q.gain *= std::pow(10.0, now_.vary * kVaryLevel * chance(order_, 1) / 20);
-    q.touchDb += now_.vary * kVaryTone * chance(order_, 2);
-    q.angle = std::clamp(q.angle + now_.vary * kVaryAngle * chance(order_, 3), kFlattest, kSteepest);
+  if (vary > 0) {
+    q.gain *= std::pow(10.0, vary * kVaryLevel * chance(order_, 1) / 20);
+    q.touchDb += vary * kVaryTone * chance(order_, 2);
+    q.angle = std::clamp(q.angle + vary * kVaryAngle * chance(order_, 3), kFlattest, kSteepest);
     q.gain *= std::sin(p.angle * kRadian) / std::sin(q.angle * kRadian);      // the bridge hears the up-and-down part: how it dies away changes, not how loud it is
   }
   if (palm_ > 0) q.touchDb -= kPalmDullDb * std::min(1.5, std::sqrt(palm_ / kUsualPalm));
   q.gain *= std::pow(10.0, kHarmonicDb[now_.harmonic] / 20);
-  if (now_.scrape > 0 && now_.guitar == 1)
-    q.scrape = now_.scrape * kScrape * std::pow(10.0, (kScrapeRiseDb * (2 * p.hardness - 1) + now_.vary * kVaryScrape * chance(order_, 4)) / 20);
+  if (scrape > 0 && now_.guitar == 1)
+    q.scrape = scrape * kScrape * std::pow(10.0, (kScrapeRiseDb * (2 * p.hardness - 1) + vary * kVaryScrape * chance(order_, 4)) / 20);
   g.pluck(place, q);
 }
 
-double Hands::evened(int string, double pitch, double hardness) const {
+double Hands::evened(int string, double pitch, double hardness, double even) const {
   const int at = std::clamp(fretFor(kGuitars[now_.guitar], string, pitch), kEvenLowest, kEvenHighest) - kEvenLowest, k = hardness < 0.5 ? 0 : 1;
   const double soft = kEven[now_.guitar][k][string][at], hard = kEven[now_.guitar][k + 1][string][at];
-  return std::pow(10.0, now_.even * (soft + (hard - soft) * (2 * hardness - k)) / 20);
+  return std::pow(10.0, even * (soft + (hard - soft) * (2 * hardness - k)) / 20);
 }
 
 bool Hands::waits(int place, std::uint32_t id) const {
@@ -398,7 +399,7 @@ void Hands::finger(int place, int fret, double share) {
   String& s = strings_[place];
   const double pitch = s.pitch - (s.fret - fret);
   Slur how;
-  how.gain = share * s.last.gain * std::pow(10.0, now_.slurDb / 20) * (now_.even > 0 ? evened(s.string, pitch, s.last.hardness) : 1);
+  how.gain = share * s.last.gain * std::pow(10.0, now_.slurDb / 20) * (now_.even > 0 ? evened(s.string, pitch, s.last.hardness, now_.even) : 1);
   Pluck leaves = s.last;
   if (fret > s.now) {
     how.height = kTap * s.last.pull;
@@ -524,6 +525,7 @@ void Hands::rest(int place) {
 
 void Hands::render(float* out, int frames, float* hole) {
   Guitar<float>& g = guitars_[playing_];
+  g.sustain(now_.sustain);
   bool held = false;
   for (const String& s : strings_) held = held || s.held;
   const double up = 1 - std::clamp(now_.pedal, 0.0, 1.0), stop = kDecay / now_.release, lift = stop * up * up;

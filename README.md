@@ -52,6 +52,10 @@ rests the hand on the strings and stops all but the keys you hold. *Ring* is how
 
 **Position** is where the string is plucked: thin and bright near the bridge, round over the sound hole.
 
+**Sustain** is how long the strings go on sounding, and so how loud a held note still is after a second or two. 1 is as measured.
+
+**EQ** shapes the guitar before the mics and the room hear it.
+
 **Mics** are a pair in front of the guitar. *Along* places them along the strings, from behind the bridge (below 0) past the sound hole (16 cm, more bass)
 to the 12th fret (36 cm, leaner and softer) and up the neck. *Distance*, *Up / Down* and *Width* are what they say. Wherever they are, the guitar stays about as loud, and further
 away there is more **Room**. **Compress** brings soft playing up towards loud, for a mix.

@@ -37,7 +37,7 @@
     "standardEnvelopes": 0,
     "ampEnv": false,
     "standardLfos": 1,
-    "modSlots": 4,
+    "modSlots": 8,
     "tempoInPatch": true,
     "multi": true,
     "counter": false,
