@@ -12,10 +12,12 @@ to achieve, and what is already known. Update it in every PR.
 
 - `src/model/` is the guitar: plain C++20, no synthkit, no allocation while
   playing. `Guitar.h` has the strings, bridge and body; `Radiation.h` what a microphone hears of them; `Simd.h` four
-  numbers at a time; `Hands.h` which string a note gets, how hard it is plucked and what stops it.
+  numbers at a time; `Hands.h` which string a note gets, how hard it is plucked and what stops it; `Mics.h` the pair of mics and Compress.
 - `src/Synth.cpp` connects it to the kit. The kit's voices are silent: each tells the guitar when its note starts, at what pitch
   and with what settings, and when its key (and any pedal) is up. The sound is made in `processGlobal`, so per-note matrix routes
-  work only for what is read as a note starts (Position, Brightness).
+  work only for what a voice reads as its note starts (Position, Brightness, Pick Scrape, Evenness, Variation) and vibrato.
+- A scenario's matrix routes go inside an inline `patch` object; a `mod` beside `params` is ignored without a word.
+- Order of the sound: strings and body, EQ, mics and room, Compress.
 - `src/model/Strum.h` turns held keys into strokes, from `processEvents`. A note it sends must not end in the sample it starts in (the kit puts
   note-offs first, and the end is lost).
 - `Guitar::bend` and `Guitar::slur` change a string while it sounds; `Hands::slur` decides when a key slurs. `String::behind` are the keys still down
@@ -27,6 +29,8 @@ to achieve, and what is already known. Update it in every PR.
 - `src/model/Even.h` is generated: run `build/guitar_even > /tmp/Even.h && cp /tmp/Even.h src/model/Even.h` after anything that
   changes how loud single notes are (tables, touch, radiation). `tests/hands_test.cpp` fails if it no longer fits.
 - `Pluck::gain` changes only the level; `Pluck::pull` also changes the tone, as more swing stretches the string more.
+- The default mic place keeps the tone the owner approved (`tests/mics_test.cpp`). The mics' level match (`Mics::place`) and `kRoomPower` are fitted to renders: measure again after changing either.
+- To hear or measure the guitar alone, set `mic.on` and `room.on` to 0. Runs that check an ending need `room.on=0`; Compress brings up fading tails, which isn't a stuck note.
 - By default strings ring on after a key is let go, as the owner asked. Scenarios and stress runs that check an ending set
   `hand.keyup` to 2 (Stop) in Guitar mode.
 - `tests/hands_test.cpp`: a chord a guitar can play must be the same, sample for sample, in both ways to play.
@@ -101,7 +105,7 @@ cmake -S . -B build -G Ninja && cmake --build build
 ctest --test-dir build -R '^guitar_' -E '_check$' --output-on-failure   # the model's own tests
 ./build/guitar_render tests/chord.json --out x.wav
 ./build/guitar_render --params
-python3 synthkit/tools/stress.py build/guitar_render 300 hand.keyup=2   # random playing: every note must stop (API.md §10; effects' mix at 0)
+python3 synthkit/tools/stress.py build/guitar_render 300 hand.keyup=2 room.on=0   # random playing: every note must stop (API.md §10; effects' mix at 0)
 
 # browser page (API.md §11)
 cmake -S . -B build-web -G Ninja -DCMAKE_TOOLCHAIN_FILE=synthkit/cmake/wasm32-wasi.cmake && cmake --build build-web

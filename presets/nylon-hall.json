@@ -1,0 +1,13 @@
+{
+  "synthkit": 1,
+  "synth": "acoustic-guitar",
+  "patchVersion": 1,
+  "name": "Nylon in a Hall",
+  "params": {
+    "guitar": 0,
+    "mic.distance": 200,
+    "mic.width": 80,
+    "room.space": 2,
+    "room.amount": 50
+  }
+}

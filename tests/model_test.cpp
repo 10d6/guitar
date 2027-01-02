@@ -274,6 +274,41 @@ void energy() {
   }
 }
 
+// Sustain is how long a string keeps what the body doesn't take. Turned while it sounds it changes only how the note goes on.
+void sustaining() {
+  for (const auto& g : kGuitars) {
+    double left[3] = {}, start = 0;
+    const double times[3] = {0.2, 1, 5};
+    for (int k = 0; k < 3; ++k) {
+      auto m = std::make_unique<Guitar<double>>();
+      m->prepare(kRate);
+      m->setSpec(g);
+      m->setStretch(0);
+      m->fret(3, 3, 2, g.strings[3].midi + 2);
+      m->pluck(3, stroke(g, 1));
+      start = m->energy();
+      m->sustain(times[k]);
+      for (int i = 0; i < 48000; ++i) m->step();
+      left[k] = 10 * std::log10(m->energy() / start);
+    }
+    check(left[0] < left[1] - 15 && left[2] > left[1] + 3, (std::string("sustain, ") + g.name + ": 5 x against 1 x, left after 1 s").c_str(), left[2] - left[1], "dB", 3);
+    auto m = std::make_unique<Guitar<double>>();
+    m->prepare(kRate);
+    m->setSpec(g);
+    m->setStretch(0);
+    for (int i = 0; i < 6; ++i) { m->fret(i, i, i, g.strings[i].midi + i); m->pluck(i, stroke(g, 2)); }
+    double last = m->energy(), first = last, rise = 0;
+    for (int i = 0; i < 48000; ++i) {
+      if (i % 32 == 0) m->sustain(std::pow(10, std::sin(i * 1e-3)));
+      m->step();
+      const double e = m->energy();
+      rise = std::max(rise, e - last);
+      last = e;
+    }
+    below("    swept from 0.1 to 10 x all the time: largest rise in energy in a step", rise / first, "", 1e-12);
+  }
+}
+
 // A further string joins the bridge and leaves it while others ring.
 void joining() {
   const auto& g = kGuitars[1];
@@ -347,6 +382,7 @@ int main(int argc, char** argv) {
   radiation();
   notes(repo);
   energy();
+  sustaining();
   joining();
   sleeping();
   everyRate();

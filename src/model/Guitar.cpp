@@ -39,7 +39,7 @@ struct alignas(16) Guitar<R>::Slot {
   double slope = 0, core = 0;
   alignas(16) R q[2][kMaxModes] = {}, v[2][kMaxModes] = {}, h[2][kMaxModes] = {};
   alignas(16) R a[kMaxModes] = {}, b[kMaxModes] = {}, g[kMaxModes] = {}, e[kMaxModes] = {};   // e: from q to the slope's Fourier series
-  double loss[kMaxModes] = {}, share[kMaxModes] = {};   // 1 + s2 + b4; C^2 / m
+  double loss[kMaxModes] = {}, share[kMaxModes] = {}, own[kMaxModes] = {};   // 1 + s2 + b4; C^2 / m; s2
   double warp[kMaxModes] = {}, flesh[kMaxModes] = {};   // Resonance::warp; what palm and finger take, 1/s
   double palm = 0, touch = 0, touchAt = 0;
   double speed = 0, faster = 0, scrape = 0, wound = 0, hiss = 0;   // of a finger along it: m/s, its change per step, N per m/s, turns of the winding
@@ -123,13 +123,14 @@ void Guitar<R>::tune(Slot& s, int fret, double pitch) {
     const double c = s.c(n + 1), m = s.mass / 2;
     s.b[n] = static_cast<R>(2 * r.b4);
     s.loss[n] = 1 + r.s2 + r.b4;
+    s.own[n] = r.s2;
     s.warp[n] = r.warp;
     s.share[n] = c * c / m;
     s.e[n] = static_cast<R>(h_ * h_ / 2 / c * k * kPi / s.length);
     ++n;
   }
   s.modes = n;
-  for (; n & 3; ++n) { s.b[n] = s.e[n] = 0; s.loss[n] = 1; s.share[n] = 0; s.flesh[n] = 0; }
+  for (; n & 3; ++n) { s.b[n] = s.e[n] = 0; s.loss[n] = 1; s.own[n] = s.share[n] = 0; s.flesh[n] = 0; }
   s.touch = 0;
   rests(s);
   s.slopes = slopesOf(s);
@@ -180,6 +181,7 @@ void Guitar<R>::bend(int place, double pitch) {
     const Resonance r(w / (2 * kPi), w * eta / 2, h_);
     s.b[n] = static_cast<R>(2 * r.b4);
     s.loss[n] = 1 + r.s2 + r.b4;
+    s.own[n] = r.s2;
     s.warp[n] = r.warp;
   }
   if (!asleep_) losses(s); else unsettled_ = true;
@@ -303,7 +305,7 @@ template <class R>
 void Guitar<R>::losses(Slot& s) {
   s.free = s.mass / 3;
   for (int n = 0; n < ((s.modes + 3) & ~3); ++n) {
-    const double a = 1 / (s.loss[n] + (s.rubbing + s.flesh[n]) * h_), g = a * s.share[n];
+    const double a = 1 / (s.loss[n] + s.own[n] * (wear_ - 1) + (s.rubbing + s.flesh[n]) * h_), g = a * s.share[n];
     s.a[n] = static_cast<R>(a);
     s.g[n] = static_cast<R>(g);
     s.free -= g;
@@ -358,6 +360,15 @@ void Guitar<R>::scrape(int place, double speed, double seconds, double level) {
   s.told = std::max(1, static_cast<int>(std::lround(seconds * rate_)));
   s.faster = (speed - s.speed) / s.told;
   asleep_ = false;
+}
+
+template <class R>
+void Guitar<R>::sustain(double times) {
+  const double wear = 1 / std::clamp(times, 0.05, 20.0);
+  if (wear == wear_) return;
+  wear_ = wear;
+  if (!slots_) return;
+  for (int i = 0; i < places_; ++i) if (slots_[i].modes) losses(slots_[i]);
 }
 
 template <class R>
@@ -755,8 +766,13 @@ double Guitar<R>::step() {
 }
 
 template <class R>
-void Guitar<R>::render(float* out, int frames) {
-  for (int i = 0; i < frames; ++i) out[i] += static_cast<float>(radiation_.process(step()));
+void Guitar<R>::render(float* out, int frames, float* hole) {
+  for (int i = 0; i < frames; ++i) {
+    const double a = step();
+    float h = 0;
+    out[i] += static_cast<float>(radiation_.process(a, hole ? &h : nullptr));
+    if (hole) hole[i] += h;
+  }
 }
 
 template <class R>

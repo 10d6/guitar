@@ -6,7 +6,7 @@ strings that share one bridge and a resonating body. It is a synth built on
 VST3 / AU plugin.
 
 **Status:** playable: nylon and steel, as a guitar or as a keyboard, with strumming,
-slurs, slides, bends, vibrato, palm mutes and harmonics. Microphones and a room are still to come: see [the plan](docs/PLAN.md).
+slurs, slides, bends, vibrato, palm mutes and harmonics, a pair of microphones and a room. Still to come: see [the plan](docs/PLAN.md).
 
 ## Playing it
 
@@ -51,6 +51,14 @@ in the *Stop Time* you set. As a Keyboard, keys always stop. The sustain pedal l
 rests the hand on the strings and stops all but the keys you hold. *Ring* is how freely the strings you aren't playing join in.
 
 **Position** is where the string is plucked: thin and bright near the bridge, round over the sound hole.
+
+**Sustain** is how long the strings go on sounding, and so how loud a held note still is after a second or two. 1 is as measured.
+
+**EQ** shapes the guitar before the mics and the room hear it.
+
+**Mics** are a pair in front of the guitar. *Along* places them along the strings, from behind the bridge (below 0) past the sound hole (16 cm, more bass)
+to the 12th fret (36 cm, leaner and softer) and up the neck. *Distance*, *Up / Down* and *Width* are what they say. Wherever they are, the guitar stays about as loud, and further
+away there is more **Room**. **Compress** brings soft playing up towards loud, for a mix.
 
 **Dynamics** is how much louder and brighter a harder key is. **Evenness** brings notes the body favours and notes it
 doesn't to the same loudness; at 0 they are as on the measured guitars. **Variation** makes each pluck a little different.

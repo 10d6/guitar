@@ -1,0 +1,91 @@
+{
+ "patch": {
+  "synthkit": 1,
+  "synth": "acoustic-guitar",
+  "patchVersion": 1,
+  "name": "Modulation",
+  "params": {
+   "guitar": 1,
+   "hand.keyup": 2,
+   "room.on": 0,
+   "eq.on": 1,
+   "eq.mid.gain": 12,
+   "eq.mid.q": 3,
+   "string.sustain": 2,
+   "lfo1.rate": 3
+  },
+  "mod": [
+   {
+    "src": "velocity",
+    "dst": "pluck.scrape",
+    "amt": 0.5
+   },
+   {
+    "src": "random",
+    "dst": "touch.vary",
+    "amt": 0.3
+   },
+   {
+    "src": "lfo1",
+    "dst": "eq.mid.freq",
+    "amt": 0.3
+   },
+   {
+    "src": "lfo1",
+    "dst": "string.sustain",
+    "amt": 0.4
+   },
+   {
+    "src": "modwheel",
+    "dst": "eq.lp",
+    "amt": -0.5
+   }
+  ]
+ },
+ "length": 8,
+ "events": [
+  {
+   "t": 0,
+   "on": 40,
+   "vel": 110
+  },
+  {
+   "t": 0.5,
+   "on": 52,
+   "vel": 40
+  },
+  {
+   "t": 1,
+   "on": 59,
+   "vel": 90
+  },
+  {
+   "t": 1.5,
+   "cc": 1,
+   "value": 127
+  },
+  {
+   "t": 3,
+   "off": 40
+  },
+  {
+   "t": 3,
+   "off": 52
+  },
+  {
+   "t": 3,
+   "off": 59
+  }
+ ],
+ "expect": {
+  "soundBy": 0.02,
+  "peakBelow": -0.5,
+  "silentAfter": 7,
+  "levelAt": [
+   {
+    "t": 2.9,
+    "above": -45
+   }
+  ]
+ }
+}

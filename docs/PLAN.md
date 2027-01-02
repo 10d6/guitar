@@ -15,7 +15,7 @@ preview to play.
 | **6. Strumming** (done; #7 on GitHub) | Chords spread across the strings, down and up, with speed and accent; the kit's arpeggiator for picking patterns | A strummed chord progression sounds strummed from a plain keyboard. *Listening* |
 | **7. The left hand** (done; #8 on GitHub) | Hammer-ons, pull-offs, slides, bends, vibrato | Every slur up to 5 frets lands; ±2 semitones of bend stays in tune; no clicks. *Listening* |
 | **8. Muting, harmonics, noises** (done; #9 on GitHub) | Palm mute, dead notes, natural harmonics; pick and nail noise, squeaks, perhaps buzz | Each is playable, and at zero changes nothing. *Listening* |
-| **9. Mics, room, level** | A pair of modelled mics, synthkit's reverb and EQ | As loud as the horn on a default line; the default place keeps the approved tone. *Listening* |
+| **9. Mics, room, level** (#11 on GitHub) | A pair of modelled mics, synthkit's reverb and EQ, Compress | The default place keeps the approved tone; every place is about as loud. As loud as the horn only with Compress, which is off until the owner decides. *Listening* |
 | **10. Blind tests** | Against the Meta and Iowa guitars, and the fixes that follow | Harder to tell apart in the second round than the first. *Blind tests* |
 | **11. Page, presets, multis** | Layout, presets, keyswitches, `links`, a few multis | Presets pass `--check`; every control does something and none breaks a note. *Listening* |
 | **12. Performance and v0.1.0** | Worst case in the browser, Ableton Live 11, licences, last look at permanent names | Tagged release |
@@ -149,6 +149,22 @@ goes back to instrument-research.
 ### 9. Mics, room, level
 - `hole` above 1 sounded boomy to the owner. Leave it at 1 unless the mics give it a reason.
 - The research has no directivity for the guitar, only that it radiates evenly below about 300 Hz. The mics will be partly judgement.
+- **Learned in PR 9** (`src/model/Mics.h`). Two mics, placed along the strings, up or down, and out from the top. Each hears the top and the hole by distance, the hole's part taken from the radiation
+  filter; above 250 Hz something that differs between the two ends of the top, as Perry (thesis, Cardiff, 2014) found single sources below about 300 Hz and double ones above; and less of the highs from the side.
+  The last two strengths are judgement: no open measurement above 2 kHz was found.
+- **The default place** (8 cm from the bridge, 80 cm away, 50 cm apart) keeps the tone: each ear within 0.4 dB of the sound before in every octave, their mono sum within 0.6 dB.
+- **Over the hole is boomy, as it is for real:** at 15 cm, +5 to 7 dB from 60 to 125 Hz. Behind the bridge that octave nearly goes, as the hole and the top cancel. At the 12th fret close by, the top octave is 12 dB down.
+- **The level follows the place,** as a hand on the fader: 24 places from 15 cm to 3 m are within -0.5 and +1.1 LU of the sound before, on both guitars. Peaks rise close up (0.36 to 0.73).
+- **Close together when close.** A 50 cm pair 15 cm away had one mic over the hole and one behind the bridge, so they are never further apart than 1.2 times their distance.
+- **Level:** the steel phrase is at -18.4 LUFS, the nylon at -20.0, the horn at -11.5. Compress at 50 % gives -13.6 and -14.7, at 100 % -12.1 and -13.0, with peaks still under -4 dBFS.
+- **Compress in a multi:** it comes after a zone's own level, so a zone turned down 12 dB drops only 8 at 35 %, and the kit's check refuses a preset that uses it. To solve in PR 11, or leave it out of presets.
+- **After the owner played it:** the EQ now comes before the mics and the room (whole guitar on one channel, the hole's share on the other). Standing still it sounds the same either way, as the
+  chain is linear; it matters when the EQ moves, and in a multi, whose shared room now hears it.
+- **Sustain** (`Guitar::sustain`, 0.1 to 10 x) divides the strings' own losses; what the body takes stays. A medium-hard steel E3 is 9 dB down after 1 s at 1 x, 3 at 10 x, 24 at 0.3 x; the attack moves by under 2 dB
+  (up to 3 at 0.1 x). Energy never rises, also when it is swept.
+- **Nearly every knob is a mod destination** now, and there are 8 routes. Scrape, Evenness and Variation are read as a note starts, so velocity, key and random reach them; the EQ, Sustain, mics and
+  room are shared by all notes, so only shared sources do (LFO, mod wheel, CCs, aftertouch). Not Pre-delay, nor choices.
+- Mics cost little in the browser (12.4 to 11.8 x real time for a strummed chord), the room more (9.6 with both).
 
 ### 10. Blind tests
 - `tools/evaluation/blind_test` in instrument-research makes them. Before presets, because fixes here move the tone; the horn did it late and had to revisit.
@@ -315,3 +331,5 @@ Measured on 31 December 2026 with throwaway scripts on the Python model at
 | PR 7, second version | "Hammer on almost works", but the first note comes back with "a hard attack like it's been picked" | The string was freed in one sample, and the pull had a nail's edge: its highs were as strong as a pluck's | A finger rolls off over 0.2 ms (`Slur::leave`); a test holds every slur's attack at least 8 dB under a pluck's |
 | PR 7, third version | Merged | | |
 | Blind test 1 (nylon and steel G2, C4, B4) | 3 of 6, guessing but for steel G2: a pick scraping on the wound string. "Most of them were close" | No scrape in the model; real low steel strings 1 to 15 dB richer at 6 to 10 kHz at the start | Pick Scrape, 50 % as recorded. Test 2: steel F2, C♯3, C3, F♯3, G3, D♯3, nylon A2, C3 |
+| PR 8½, Pick Scrape (#10 on GitHub) | "Sounds great!" Blind test 2 is still open | | On to the mics |
+| PR 9, first version | "The mic feature sounds great!" EQ should come before room and mics; wants a sustain control and more mod destinations | | EQ first, Sustain, 8 routes to nearly every knob |

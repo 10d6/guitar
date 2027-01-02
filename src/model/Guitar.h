@@ -69,6 +69,7 @@ class Guitar {
   // Stops string `string` at `fret` in this place: it starts again from rest, at the pitch given (a MIDI note).
   void fret(int place, int string, int fret, double pitch);
   void remove(int place);                    // takes a further string off the bridge
+  void sustain(double times);                // the strings' own losses take this many times as long; what the body takes stays. 1: as measured
   void damp(int place, double perSecond);    // extra loss while something rests on the string; 0: none
   // Flesh that rests on a stretch of the string takes from each mode as much as that mode moves there.
   void palm(int place, double strength);     // the side of the hand by the bridge, kPalmFrom to kPalmTo: 1/s, 0: none. Stays as notes change
@@ -86,7 +87,7 @@ class Guitar {
   bool has(int place) const;
   double motion(int place) const;            // how much the string moves: m/s, roughly
 
-  void render(float* out, int frames);       // ADDS the sound
+  void render(float* out, int frames, float* hole = nullptr);   // ADDS the sound, and to `hole` the sound hole's part of it
   double step();                             // one sample: the bridge's up-and-down acceleration, m/s^2
 
   // The research's finger, for tests: pushes the string with `force` of the pluck's full pull during the next step.
@@ -121,7 +122,7 @@ class Guitar {
   static int slopesOf(const Slot& s);
 
   const GuitarSpec* spec_ = &kGuitars[0];
-  double rate_ = 48000, h_ = 1 / 48000.0, stretch_ = 0, restBelow_ = kRestBelow, trim_ = kRestTrim;
+  double rate_ = 48000, h_ = 1 / 48000.0, stretch_ = 0, restBelow_ = kRestBelow, trim_ = kRestTrim, wear_ = 1;
   std::unique_ptr<Slot[]> slots_;
   int places_ = kStrings;
 
