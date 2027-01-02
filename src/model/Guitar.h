@@ -13,6 +13,7 @@
 // R is float to play, double to check against the research. Nothing here allocates after prepare().
 #pragma once
 
+#include <cstdint>
 #include <memory>
 
 #include "Radiation.h"
@@ -44,6 +45,11 @@ struct Slur {
   const Pluck* pull = nullptr;   // the finger that leaves pulls the string aside by this much; `place` is set to where it was
 };
 
+// Fitted to 817 palm-muted notes of seven steel-string guitars (AG-PT-set, CC BY 4.0) against the same notes picked normally.
+inline constexpr double kPalmFrom = 0.0128, kPalmTo = 0.0721, kPalmMass = 0.2;   // m from the bridge; heavier strings mind it less
+inline constexpr double kTouchWide = 0.01;                                       // m
+inline constexpr double kTouchHolds = 0.8;   // of how far a mode would be pulled aside there, the touching finger keeps back
+
 inline constexpr double kRestBelow = 1e-7, kRestTrim = 1e-5;   // see setRest
 
 template <class R>
@@ -63,6 +69,13 @@ class Guitar {
   void fret(int place, int string, int fret, double pitch);
   void remove(int place);                    // takes a further string off the bridge
   void damp(int place, double perSecond);    // extra loss while something rests on the string; 0: none
+  // Flesh that rests on a stretch of the string takes from each mode as much as that mode moves there.
+  void palm(int place, double strength);     // the side of the hand by the bridge, kPalmFrom to kPalmTo: 1/s, 0: none. Stays as notes change
+  void touch(int place, double x, double strength);   // a finger x m from the bridge, for harmonics; 0: none. Gone with the next length
+  void lift(int place, double strength) { if (slots_ && has(place)) touch(place, -1, strength); }   // the same finger, lighter
+  // A finger slides along a wound string: m/s, reached by the end of `seconds`. Each winding it crosses is a push. It stops by
+  // itself unless it is told again by then, so nobody can forget it there.
+  void scrape(int place, double speed, double seconds, double level);
   void pluck(int place, const Pluck& p);     // at once: the string (at rest until now) is let go
   // While the string sounds. bend: more or less tension, as a finger pushes it sideways; its motion goes on. slur: another
   // length. What moves between bridge and finger goes on as it was, and hears of the finger when a wave from there arrives.
@@ -96,7 +109,9 @@ class Guitar {
   void predict(Slot& s);                     // h and the force, after the state was changed from outside
   void predictBody();
   void losses(Slot& s);
+  void rests(Slot& s);                          // what each mode loses to palm and finger
   void settleBridge();
+  double squeak(Slot& s);
   double lengthwise(Slot& s, bool standing = false);
   void rest(Slot& s);
   void clear(double bridge);
@@ -118,7 +133,9 @@ class Guitar {
   double w_[2] = {}, v_[2] = {}, push_[2] = {}, pull_ = 0;
   double tension_ = 0, inertia_ = 0, load_ = 0, inv_[2][2] = {};
   bool unsettled_ = true, asleep_ = false;
-  int count_ = 0;
+  double winding_[kStrings] = {};   // m from turn to turn; 0: a plain string
+  int count_ = 0, scraping_ = 0;
+  std::uint32_t seed_ = 1;
 
   Radiation radiation_;
 };

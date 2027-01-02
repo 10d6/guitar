@@ -14,6 +14,8 @@ using namespace sk;
 
 struct AcousticGuitar;
 
+constexpr double kSqueak = 0.02;   // N per m/s with Squeak half way
+
 struct Key : Voice {
   explicit Key(AcousticGuitar& s) : synth(s) {}
   void start(const NoteOn& n, const StartInfo& s) override;
@@ -33,12 +35,13 @@ struct Key : Voice {
 };
 
 struct AcousticGuitar : Synth {
-  Param kind, playAs, place, bright, dynamics, even, vary, keyUp, release, ring, position, string, channels, halfPedal, autoStrum, chordKeys, strumTime, accent, strumWait, fill, arp, slurs, slideTime, slurLevel, vibrato, vibratoRate, vibratoDelay, wheelVibrato, bendRange;
+  Param kind, playAs, place, bright, dynamics, even, vary, keyUp, release, ring, position, string, channels, halfPedal, autoStrum, chordKeys, strumTime, accent, strumWait, fill, arp, slurs, slideTime, slurLevel, vibrato, vibratoRate, vibratoDelay, wheelVibrato, bendRange, palm, harmonics, squeak;
   MessageId neck, hand, ask;     // the page's fretboard: (place, string, fret, state), (fret), and the page asking for all of it
   guitar::Hands hands;
   guitar::Strum strum;
   bool struck[128] = {};         // notes a stroke sent: those are never slurred
   double wheel = 0, blockTime = 0;
+  int palmKey = -1, harmonicKey = -1;       // the keys that hold them down, -1: up
   static constexpr int kKeys = 64;
   Key* keys[kKeys] = {};
   int keyCount = 0;
@@ -67,6 +70,9 @@ struct AcousticGuitar : Synth {
     vibrato = b.add("vibrato.depth").name("Always").range(0, 100).def(0).unit("ct").modulatable().group("Vibrato");
     vibratoDelay = b.add("vibrato.delay").name("Delay").range(0, 2).def(0.3).unit("s").group("Vibrato");
     vibratoRate = b.add("vibrato.rate").name("Rate").range(2, 9).def(5).unit("Hz").modulatable().group("Vibrato");
+    palm = b.add("right.palm").name("Palm Mute").range(0, 100).def(0).unit("%").modulatable().group("Muting");
+    harmonics = b.add("right.harmonics").name("Harmonics").choices({"Off", "Octave", "Octave + 5th", "2 Octaves"}).group("Muting");
+    squeak = b.add("left.squeak").name("Squeak").range(0, 100).def(50).unit("%").group("Left Hand");
     chordKeys = b.add("strum.keys").name("Chord Keys").choices({"Play", "Silent"}).group("Strum");
     autoStrum = b.add("strum.auto").name("Auto Strum").choices({"Off", "Down", "Up", "Alternate"}).group("Strum");
     fill = b.add("strum.fill").name("Fill Strings").toggle().group("Strum");
@@ -83,7 +89,8 @@ struct AcousticGuitar : Synth {
   }
 
   // The keyswitches (synth.json): C0 any string, then C#0 to F#0 the strings from low to high, as String's choices; G0 to A0
-  // are Slurs' choices; C1 to D#1 strum. As a Guitar so do C2 to D#2, just below its lowest note and nearer to hand; a Keyboard plays those as notes.
+  // are Slurs' choices; A#0 and B0
+  // mute and make harmonics while they are held; C1 to D#1 strum. As a Guitar so do C2 to D#2, just below its lowest note and nearer to hand, and A#1 and B1 beside them; a Keyboard plays those as notes.
   void processEvents(EventContext& ctx) override {
     for (const auto& m : ctx.messages())
       if (m.is(ask)) for (auto& s : shown) s = {};
@@ -114,6 +121,13 @@ struct AcousticGuitar : Synth {
     const int first = ctx.choice(playAs) == 0 ? 36 : 24;
     for (const auto& e : ctx.in()) {
       strum.run(e.beat, send);
+      bool hold = false;
+      for (const int k : {0, 1}) {
+        int& held = k ? harmonicKey : palmKey;
+        if (e.isNoteOff() && e.note == held) held = -1;
+        if (e.isNoteOn() && ((e.keyswitch && e.note == 22 + k) || (!e.keyswitch && first == 36 && e.note == 34 + k))) { held = e.note; hold = true; }
+      }
+      if (hold) continue;                                    // no note of a chord
       const int key = e.note - (e.keyswitch ? 24 : first);
       if ((e.isNoteOn() || e.isNoteOff()) && key >= 0 && key < 4 && (e.keyswitch || first == 36)) {
         if (e.isNoteOn() && !arpeggio)
@@ -127,7 +141,7 @@ struct AcousticGuitar : Synth {
       } else if (e.isNoteOff()) {
         if (strum.release(e.beat, e.note, e.channel, send)) ctx.out(e);
       } else {
-        if (e.isCC(120) || e.isCC(123)) strum.clear();
+        if (e.isCC(120) || e.isCC(123)) { strum.clear(); palmKey = harmonicKey = -1; }
         if (e.type == MidiEvent::Type::PitchBend) wheel = static_cast<double>(e.value);
         ctx.out(e);
       }
@@ -215,6 +229,10 @@ void AcousticGuitar::processGlobal(GlobalContext& ctx, Buffer& io) {
   s.slurs = static_cast<guitar::Slurs>(ctx.choice(slurs));
   s.slide = static_cast<double>(ctx.get(slideTime)) / 1000;
   s.slurDb = static_cast<double>(ctx.get(slurLevel));
+  const double mute = std::max(static_cast<double>(ctx.get(palm)) / 100, palmKey >= 0 ? 0.5 : 0.0), noisy = static_cast<double>(ctx.get(squeak)) / 100;
+  s.palm = 800 * mute * mute;                             // half way is the players' usual, 200 per second; they ranged from about 60 to 230
+  s.harmonic = ctx.choice(harmonics) ? ctx.choice(harmonics) + 1 : harmonicKey >= 0 ? 2 : 0;
+  s.squeak = kSqueak * 4 * noisy * noisy;
   s.wheel = wheel * static_cast<double>(ctx.get(bendRange));
   hands.set(s);
   const bool byChannel = ctx.on(channels);

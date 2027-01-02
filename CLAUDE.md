@@ -20,6 +20,7 @@ to achieve, and what is already known. Update it in every PR.
   note-offs first, and the end is lost).
 - `Guitar::bend` and `Guitar::slur` change a string while it sounds; `Hands::slur` decides when a key slurs. `String::behind` are the keys still down
   that were slurred from.
+- `Guitar::palm` and `Guitar::touch` are flesh on a stretch of the string: a loss per mode, by how much it moves there.
 - `Hands::cost` is what makes a place on the neck good or bad; `tests/hands_test.cpp` holds it to 82 chord shapes in six orders. In `Hands`, a
   string's `string` and `fret` are how it was plucked, and `on` is the string of the neck it counts as: they differ once the hand was planned again.
 - The neck on the page (`ui/custom.js`) hears of changes by message. Look at a screenshot after changing it: the page test doesn't see a squashed one.

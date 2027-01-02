@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <memory>
 #include <set>
 #include <vector>
@@ -490,6 +491,89 @@ int main() {
       }
       check(!stuck && left < loudest - 50, "60 random players with wild bends: left a second after, dB", left - loudest);
       check(loudest < 45, "    and never too loud, dB", loudest);
+    }
+  }
+  {  // palm mutes, harmonics and squeaks, held to AG-PT-set's recordings where it has them
+    const auto tone = [](const Player& p, double from, double to, double hz) {
+      double re = 0, im = 0;
+      const auto a = static_cast<std::size_t>(from * 48000), b = static_cast<std::size_t>(to * 48000);
+      for (std::size_t i = a; i < b; ++i) {
+        const double x = static_cast<double>(i - a) / static_cast<double>(b - a), w = static_cast<double>(p.sound[i]) * (1 - std::cos(6.283185307 * x));
+        re += w * std::cos(6.283185307 * hz * static_cast<double>(i) / 48000);
+        im += w * std::sin(6.283185307 * hz * static_cast<double>(i) / 48000);
+      }
+      return db(2 * std::hypot(re, im) / static_cast<double>(b - a));
+    };
+    const auto hz = [](double pitch) { return 440 * std::exp2((pitch - 69) / 12); };
+    double low = 0, high = 0, level = 0;
+    for (const int m : {47, 52, 57, 61}) {
+      Player open(1, false), mute(1, false);
+      mute.s.palm = 200;
+      mute.run(0.2);
+      const auto n = mute.on(m); open.run(0.2); open.on(m);
+      mute.run(0.5); open.run(0.5);
+      (void)n;
+      low += (tone(mute, 0.21, 0.27, hz(m)) - tone(mute, 0.31, 0.37, hz(m))) * 10 / 4;
+      high += (tone(mute, 0.21, 0.24, 4 * hz(m)) - tone(mute, 0.24, 0.27, 4 * hz(m))) / 0.03 / 4;
+      level += (mute.level(0.2, 0.45) - open.level(0.2, 0.45)) / 4;
+    }
+    check(low > 19 && low < 130, "a palm mute: the fundamental fades by, dB/s (recordings, from 80 to 320 Hz: 19 to 130)", low);
+    check(high > 135 && high < 400, "    the fourth partial (135 to 400)", high);
+    check(level > -7.7 && level < -0.3, "    its level against a plain note, dB (-7.7 to -0.3)", level);
+    {
+      Player p(1, false);
+      p.on(45); p.run(0.5);
+      p.s.palm = 200;
+      double before = 0, after = 0;
+      const auto jump = [&](double from, double to) { double m = 0; for (auto i = static_cast<std::size_t>(from * 48000); i < static_cast<std::size_t>(to * 48000); ++i) m = std::max(m, std::abs(static_cast<double>(p.sound[i] - 2 * p.sound[i - 1] + p.sound[i - 2]))); return m; };
+      p.run(0.3);
+      before = jump(0.4, 0.5); after = jump(0.5, 0.6);
+      check(after < 1.2 * before, "a palm that lands on a ringing string doesn't click: against before", after / before);
+      check(p.level(0.75, 0.8) < p.level(0.4, 0.5) - 8, "    and mutes it, dB in 0.3 s", p.level(0.75, 0.8) - p.level(0.4, 0.5));
+    }
+    for (int g = 0; g < 2; ++g)
+      for (const int k : {2, 3, 4}) {
+        Player p(g, false);
+        p.s.harmonic = k;
+        p.hands->set(p.s);
+        p.on(57); p.run(0.8);
+        if (std::getenv("SHOW")) for (int n = 1; n < 2 * k; ++n) std::printf("   g%d k%d n%d early %.0f late %.0f\n", g, k, n, tone(p, 0.05, 0.3, n * hz(57)), tone(p, 0.4, 0.7, n * hz(57)));
+        double others = -200;
+        for (int n = 1; n < 2 * k; ++n) if (n % k) others = std::max(others, tone(p, 0.4, 0.7, n * hz(57)));
+        check(tone(p, 0.4, 0.7, k * hz(57)) > others + 8, g ? "steel: a harmonic over whatever else is left, dB" : "nylon: a harmonic over whatever else is left, dB", tone(p, 0.4, 0.7, k * hz(57)) - others);
+      }
+    {  // squeak: the difference it makes
+      const auto slide = [](int from, int to, double seconds, double loud) {
+        Player p(1, false);
+        p.s.slurs = Slurs::Slide; p.s.slide = seconds; p.s.squeak = loud;
+        p.hands->set(p.s);
+        Hands::Note a{1, static_cast<double>(from), touch(kGuitars[1], 0.7)}, b{2, static_cast<double>(to), touch(kGuitars[1], 0.7)};
+        b.slur = true;
+        p.hands->play(&a, 1); p.run(0.3);
+        p.hands->play(&b, 1); p.run(0.6);
+        return p;
+      };
+      const auto squeak = [&](int from, int to, double seconds) { Player with = slide(from, to, seconds, 0.02), without = slide(from, to, seconds, 0); for (std::size_t i = 0; i < with.sound.size(); ++i) with.sound[i] -= without.sound[i]; return with; };
+      const auto crossings = [](const Player& p, double from, double to) { int n = 0; for (auto i = static_cast<std::size_t>(from * 48000); i < static_cast<std::size_t>(to * 48000); ++i) n += (p.sound[i] > 0) != (p.sound[i - 1] > 0); return n / (2 * (to - from)); };
+      const Player fast = squeak(42, 47, 0.1), slow = squeak(42, 47, 0.4), plain = squeak(66, 71, 0.1);
+      check(fast.level(0.33, 0.37) > slow.level(0.45, 0.55) + 5, "squeak: faster is louder, dB", fast.level(0.33, 0.37) - slow.level(0.45, 0.55));
+      check(crossings(fast, 0.33, 0.37) > 1.5 * crossings(slow, 0.45, 0.55), "    and higher, times", crossings(fast, 0.33, 0.37) / crossings(slow, 0.45, 0.55));
+      check(fast.level(0.5, 0.6) < fast.level(0.33, 0.37) - 25, "    gone once the finger stops, dB", fast.level(0.5, 0.6) - fast.level(0.33, 0.37));
+      double left[2];
+      for (const int loud : {0, 1}) {                          // its note is struck again while the slide is still gathering speed
+        Player p(1, false);
+        p.s.slurs = Slurs::Slide; p.s.slide = 0.3; p.s.squeak = 0.08 * loud; p.s.keyUp = KeyUp::Stop;
+        p.hands->set(p.s);
+        Hands::Note a{101, 42, touch(kGuitars[1], 0.7)}, b{102, 49, touch(kGuitars[1], 0.7)};
+        b.slur = true;
+        p.hands->play(&a, 1); p.run(0.3);
+        p.hands->play(&b, 1); p.run(0.1);
+        const auto n = p.on(49);
+        p.run(0.3); p.off(n); p.run(2);
+        left[loud] = p.level(2.2, 2.7);
+      }
+      check(left[1] < left[0] + 3, "    none left when the note is struck again in mid-slide, dB more", left[1] - left[0]);
+      check(plain.level(0.3, 0.5) < -150, "    none on a plain string, dB", plain.level(0.3, 0.5));
     }
   }
   if (failures) std::printf("%d FAILED\n", failures); else std::printf("OK\n");

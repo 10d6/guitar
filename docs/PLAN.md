@@ -13,8 +13,8 @@ preview to play.
 | **4. Touch and evenness** (done) | Strings ring on by default. One smooth curve from soft to hard, level across the neck, small differences between plucks | Neighbouring notes within 1.5 dB at any velocity with Evenness up; hard strums stay out of the limiter. *Listening* |
 | **5. Fingering** (done) | Which string and fret a key gets: hand position, string choice by keyswitch, a string per MIDI channel. The neck on the page | Common chord shapes land on playable strings; no string is stolen while another could take the note. *Listening* |
 | **6. Strumming** (done; #7 on GitHub) | Chords spread across the strings, down and up, with speed and accent; the kit's arpeggiator for picking patterns | A strummed chord progression sounds strummed from a plain keyboard. *Listening* |
-| **7. The left hand** (this one; #8 on GitHub) | Hammer-ons, pull-offs, slides, bends, vibrato | Every slur up to 5 frets lands; ±2 semitones of bend stays in tune; no clicks. *Listening* |
-| **8. Muting, harmonics, noises** | Palm mute, dead notes, natural harmonics; pick and nail noise, squeaks, perhaps buzz | Each is playable, and at zero changes nothing. *Listening* |
+| **7. The left hand** (done; #8 on GitHub) | Hammer-ons, pull-offs, slides, bends, vibrato | Every slur up to 5 frets lands; ±2 semitones of bend stays in tune; no clicks. *Listening* |
+| **8. Muting, harmonics, noises** (this one; #9 on GitHub) | Palm mute, dead notes, natural harmonics; pick and nail noise, squeaks, perhaps buzz | Each is playable, and at zero changes nothing. *Listening* |
 | **9. Mics, room, level** | A pair of modelled mics, synthkit's reverb and EQ | As loud as the horn on a default line; the default place keeps the approved tone. *Listening* |
 | **10. Blind tests** | Against the Meta and Iowa guitars, and the fixes that follow | Harder to tell apart in the second round than the first. *Blind tests* |
 | **11. Page, presets, multis** | Layout, presets, keyswitches, `links`, a few multis | Presets pass `--check`; every control does something and none breaks a note. *Listening* |
@@ -130,11 +130,21 @@ goes back to instrument-research.
 - **Missing in the kit's docs:** API.md doesn't name the pitch wheel's event type (`MidiEvent::Type::PitchBend`, -1 to 1). To fix in a synthkit PR.
 
 ### 8. Muting, harmonics, noises
-- Palm mute: broadband loss by the bridge. Harmonics: a light touch at a node.
-- Squeak: noise whose pitch follows the slide's speed, on wound strings only.
-- Noises follow the same gains as the notes, and are set by whether they can be heard over them.
-- **Buzz only if it goes quickly.** The research has no model of it.
-- AG-PT-set (CC BY 4.0) may have examples; nobody has opened it.
+
+- **AG-PT-set opened** (Stefani, Giudici & Turchet 2024, CC BY 4.0, doi:10.5281/zenodo.10159492): seven steel-string guitars through their own pickups, each fret
+  three times at three strengths; palm mute, natural harmonics, picked near the bridge and over the hole, and four percussive hits are labelled, bends,
+  hammer-ons, staccato and vibrato are not. 6.7 GB, but one file at a time can be fetched by range. Medium takes used. A pickup colours the tone, so only differences on the
+  same guitar and string are trusted.
+- **Palm** (817 pairs of a muted and a plain note): partials fade by 27, 76, 148, 239, 297 and 330 dB/s in the octaves from 80 Hz to 5 kHz, where plain ones fade by 9 to 46.
+  Flesh from 13 to 72 mm from the bridge explains it, with no trend left over frequency (`Guitar::palm`). Strength 58 to 233 per second among the seven recordings; 50 % on the knob is 200. A
+  muted pluck also starts duller (9 dB off its highs).
+- **Harmonics** (666 notes): what the finger silences starts 25, 19 and 13 dB under what rings (octave, fifth above it, two octaves), the model 23, 17 and 12. The finger also holds
+  the string back while it is pulled; without that the thump of its release set the other strings ringing.
+- **Squeak** follows Pakarinen, Penttinen & Bank (2007): pitch and loudness in proportion to speed, and the string's own lengthwise tones. The winding comes from each
+  string's weight and stiffness (steel: .016 .026 .035 .045 .056 in, close to a light set). Its loudness is a guess. Only slides squeak; shifts between chords don't yet.
+- **Hammer-ons checked** against 840 real ones, found by pitch, as they are unlabelled: 5.8 dB under the pluck before, half of them 3.5 to 9. Ours are a little louder, as the owner asked.
+- A squeak must stop by itself unless it is told to go on: a note struck again in mid-slide left one that grew for ever.
+- Not done: buzz (no model), strums with fully muted strings, and the percussive hits on the body, for which AG-PT-set has recordings.
 
 ### 9. Mics, room, level
 - `hole` above 1 sounded boomy to the owner. Leave it at 1 unless the mics give it a reason.
@@ -293,3 +303,4 @@ Measured on 31 December 2026 with throwaway scripts on the Python model at
 | PR 6, second version | "Sounds good!" | | |
 | PR 7, first version | Slides "really low, even when I turn slur up all the way"; hammer-ons "could be a little louder too" | A slide only carried on what was left of the note, and Slur Level didn't touch it | The finger feeds the string at each fret; hammer-ons and pull-offs about 3 dB stronger |
 | PR 7, second version | "Hammer on almost works", but the first note comes back with "a hard attack like it's been picked" | The string was freed in one sample, and the pull had a nail's edge: its highs were as strong as a pluck's | A finger rolls off over 0.2 ms (`Slur::leave`); a test holds every slur's attack at least 8 dB under a pluck's |
+| PR 7, third version | Merged | | |
